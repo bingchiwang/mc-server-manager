@@ -10,7 +10,7 @@ import type {
   ServerCoreType
 } from '@shared/types'
 
-const USER_AGENT = 'MC-Server-Manager/0.2.0 (Desktop)'
+const USER_AGENT = 'mc-server-manager/0.1.1 (https://github.com/bingchiwang/mc-server-manager)'
 
 async function fetchJson<T>(url: string): Promise<T> {
   const res = await fetch(url, {
@@ -64,17 +64,17 @@ export async function listCoreVersions(coreType: Exclude<ServerCoreType, 'custom
   }
 
   if (coreType === 'paper') {
-    interface PaperProject {
-      versions: string[]
+    interface PaperFillV3Project {
+      versions: Record<string, string[]>
     }
-    const data = await fetchJson<PaperProject>('https://api.papermc.io/v2/projects/paper')
-    return [...data.versions]
-      .reverse()
-      .slice(0, 60)
-      .map((v) => ({
-        version: v,
-        type: 'release'
-      }))
+    const data = await fetchJson<PaperFillV3Project>('https://fill.papermc.io/v3/projects/paper')
+    const allVersions = Object.values(data.versions).flat()
+    const stableVersions = allVersions.filter((v) => !/(?:-rc|-pre|-snapshot|-alpha|-beta)/i.test(v))
+    const list = stableVersions.length > 0 ? stableVersions : allVersions
+    return list.slice(0, 60).map((v) => ({
+      version: v,
+      type: 'release'
+    }))
   }
 
   if (coreType === 'fabric') {
@@ -174,25 +174,32 @@ async function resolveDownloadInfo(
   }
 
   if (coreType === 'paper') {
-    interface PaperBuilds {
-      builds: number[]
+    interface PaperFillV3Download {
+      name: string
+      url: string
     }
-    const buildsData = await fetchJson<PaperBuilds>(
-      `https://api.papermc.io/v2/projects/paper/versions/${encodeURIComponent(mcVersion)}`
-    )
-    const latestBuild = buildsData.builds[buildsData.builds.length - 1]
-    if (!latestBuild) throw new Error(`Paper ${mcVersion} 找不到可用建置`)
-
-    interface PaperBuildDetail {
-      downloads: { application: { name: string } }
+    interface PaperFillV3Build {
+      id: number
+      channel?: string
+      downloads?: Record<string, PaperFillV3Download>
     }
-    const detail = await fetchJson<PaperBuildDetail>(
-      `https://api.papermc.io/v2/projects/paper/versions/${encodeURIComponent(mcVersion)}/builds/${latestBuild}`
+    const builds = await fetchJson<PaperFillV3Build[]>(
+      `https://fill.papermc.io/v3/projects/paper/versions/${encodeURIComponent(mcVersion)}/builds`
     )
-    const downloadName = detail.downloads.application.name
+    if (!Array.isArray(builds) || builds.length === 0) {
+      throw new Error(`Paper ${mcVersion} 找不到可用建置`)
+    }
+    const preferred =
+      builds.find((b) => b.channel === 'STABLE' || b.channel === 'DEFAULT') ?? builds[0]
+    const download =
+      preferred.downloads?.['server:default'] ??
+      (preferred.downloads ? Object.values(preferred.downloads)[0] : undefined)
+    if (!download?.url || !download?.name) {
+      throw new Error(`Paper ${mcVersion} (build #${preferred.id}) 找不到下載連結`)
+    }
     return {
-      url: `https://api.papermc.io/v2/projects/paper/versions/${encodeURIComponent(mcVersion)}/builds/${latestBuild}/downloads/${encodeURIComponent(downloadName)}`,
-      fileName: downloadName
+      url: download.url,
+      fileName: download.name
     }
   }
 
