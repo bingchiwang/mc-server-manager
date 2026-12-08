@@ -1,6 +1,7 @@
 import { EventEmitter } from 'events'
 import { createWriteStream, promises as fs } from 'fs'
 import path from 'path'
+import os from 'os'
 import { spawn, execFile, type ChildProcessWithoutNullStreams } from 'child_process'
 import { pipeline } from 'stream/promises'
 import { Readable } from 'stream'
@@ -66,8 +67,8 @@ export function parsePlayitLine(rawLine: string): ParsedPlayitLine {
 export class PlayitService extends EventEmitter {
   private readonly baseDir: string
   private readonly binaryPath: string
-  private readonly secretPath: string
   private readonly metaPath: string
+  private detectedSecretPath: string | null = null
   private child: ChildProcessWithoutNullStreams | null = null
   private stopRequested = false
 
@@ -83,7 +84,6 @@ export class PlayitService extends EventEmitter {
     this.baseDir = path.join(userDataDir, 'tools', 'playit')
     const exeName = process.platform === 'win32' ? 'playit.exe' : 'playit'
     this.binaryPath = path.join(this.baseDir, exeName)
-    this.secretPath = path.join(this.baseDir, 'playit.toml')
     this.metaPath = path.join(this.baseDir, 'version.json')
   }
 
@@ -130,6 +130,14 @@ export class PlayitService extends EventEmitter {
     this.state.logs.push(clean)
     if (this.state.logs.length > MAX_PLAYIT_LOGS) {
       this.state.logs.splice(0, this.state.logs.length - MAX_PLAYIT_LOGS)
+    }
+
+    const secretMatch = clean.match(/secret_path=(?:Some\("([^"]+)"\)|([^\s]+))/i)
+    if (secretMatch) {
+      const rawPath = secretMatch[1] ?? secretMatch[2]
+      if (rawPath) {
+        this.detectedSecretPath = rawPath.replace(/\\\\/g, '\\')
+      }
     }
 
     const parsed = parsePlayitLine(clean)
@@ -278,7 +286,7 @@ export class PlayitService extends EventEmitter {
     this.setStatus('starting', { downloadPercent: undefined })
     this.pushLog('[系統] 正在啟動 playit.gg 穿透代理...')
 
-    const child = spawn(this.binaryPath, ['--stdout', '--secret_path', this.secretPath], {
+    const child = spawn(this.binaryPath, ['--stdout'], {
       cwd: this.baseDir,
       windowsHide: true,
       stdio: 'pipe'
@@ -367,7 +375,21 @@ export class PlayitService extends EventEmitter {
 
   async resetSecret(): Promise<PlayitState> {
     await this.stop()
-    await fs.rm(this.secretPath, { force: true }).catch(() => undefined)
+    const candidates = new Set<string>([
+      path.join(this.baseDir, 'playit.toml'),
+      ...(this.detectedSecretPath ? [this.detectedSecretPath] : [])
+    ])
+    if (process.platform === 'win32') {
+      const localAppData = process.env['LOCALAPPDATA'] ?? path.join(os.homedir(), 'AppData', 'Local')
+      candidates.add(path.join(localAppData, 'playit_gg', 'playit.toml'))
+    } else {
+      candidates.add(path.join(os.homedir(), '.config', 'playit_gg', 'playit.toml'))
+    }
+
+    for (const p of candidates) {
+      await fs.rm(p, { force: true }).catch(() => undefined)
+    }
+
     this.state.logs = []
     this.state.tunnels = []
     this.state.claimUrl = undefined
