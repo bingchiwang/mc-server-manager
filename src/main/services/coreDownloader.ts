@@ -3,6 +3,7 @@ import path from 'path'
 import { spawn } from 'child_process'
 import { pipeline } from 'stream/promises'
 import { Readable } from 'stream'
+import AdmZip from 'adm-zip'
 import type {
   CoreInstallResult,
   CoreVersionOption,
@@ -11,6 +12,35 @@ import type {
 } from '@shared/types'
 
 const USER_AGENT = 'mc-server-manager/0.1.1 (https://github.com/bingchiwang/mc-server-manager)'
+const BEDROCK_BROWSER_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+
+interface BedrockLinkEntry {
+  downloadType: string
+  downloadUrl: string
+}
+
+interface BedrockLinksResponse {
+  result?: {
+    links?: BedrockLinkEntry[]
+  }
+}
+
+export function extractBedrockVersionFromUrl(url: string): string {
+  const match = url.match(/bedrock-server-([\d.]+)\.zip/i)
+  return match?.[1] ?? 'latest'
+}
+
+async function fetchBedrockLinks(): Promise<BedrockLinkEntry[]> {
+  const res = await fetch('https://net-secondary.web.minecraft-services.net/api/v1.0/download/links', {
+    headers: { 'User-Agent': BEDROCK_BROWSER_UA }
+  })
+  if (!res.ok) {
+    throw new Error(`無法查詢基岩版官方下載連結 (HTTP ${res.status})`)
+  }
+  const data = (await res.json()) as BedrockLinksResponse
+  return data.result?.links ?? []
+}
 
 async function fetchJson<T>(url: string): Promise<T> {
   const res = await fetch(url, {
@@ -145,13 +175,39 @@ export async function listCoreVersions(coreType: Exclude<ServerCoreType, 'custom
       }))
   }
 
+  if (coreType === 'bedrock') {
+    const links = await fetchBedrockLinks()
+    const isWin = process.platform === 'win32'
+    const stableType = isWin ? 'serverBedrockWindows' : 'serverBedrockLinux'
+    const previewType = isWin ? 'serverBedrockPreviewWindows' : 'serverBedrockPreviewLinux'
+
+    const options: CoreVersionOption[] = []
+    const stableLink = links.find((l) => l.downloadType === stableType)
+    if (stableLink) {
+      options.push({
+        version: extractBedrockVersionFromUrl(stableLink.downloadUrl),
+        type: 'release',
+        loaderVersion: '正式版'
+      })
+    }
+    const previewLink = links.find((l) => l.downloadType === previewType)
+    if (previewLink) {
+      options.push({
+        version: `${extractBedrockVersionFromUrl(previewLink.downloadUrl)}-preview`,
+        type: 'snapshot',
+        loaderVersion: '預覽版 Preview'
+      })
+    }
+    return options
+  }
+
   return []
 }
 
 async function resolveDownloadInfo(
   coreType: Exclude<ServerCoreType, 'custom'>,
   mcVersion: string
-): Promise<{ url: string; fileName: string; isInstaller?: boolean; loaderVersion?: string }> {
+): Promise<{ url: string; fileName: string; isInstaller?: boolean; isBedrockZip?: boolean; loaderVersion?: string }> {
   if (coreType === 'vanilla') {
     interface MojangManifest {
       versions: { id: string; url: string }[]
@@ -265,6 +321,30 @@ async function resolveDownloadInfo(
     }
   }
 
+  if (coreType === 'bedrock') {
+    const links = await fetchBedrockLinks()
+    const isWin = process.platform === 'win32'
+    const isPreview = mcVersion.toLowerCase().includes('preview')
+    const targetType = isWin
+      ? isPreview
+        ? 'serverBedrockPreviewWindows'
+        : 'serverBedrockWindows'
+      : isPreview
+        ? 'serverBedrockPreviewLinux'
+        : 'serverBedrockLinux'
+
+    const matched = links.find((l) => l.downloadType === targetType)
+    if (!matched?.downloadUrl) {
+      throw new Error(`找不到基岩版 ${mcVersion} 的官方下載連結`)
+    }
+    const fileName = path.basename(new URL(matched.downloadUrl).pathname) || `bedrock-server-${mcVersion}.zip`
+    return {
+      url: matched.downloadUrl,
+      fileName,
+      isBedrockZip: true
+    }
+  }
+
   throw new Error(`不支援的核心類型：${coreType}`)
 }
 
@@ -358,7 +438,7 @@ export async function downloadServerCore(
     const tempPath = `${finalPath}.downloading`
 
     const res = await fetch(info.url, {
-      headers: { 'User-Agent': USER_AGENT }
+      headers: { 'User-Agent': info.isBedrockZip ? BEDROCK_BROWSER_UA : USER_AGENT }
     })
     if (!res.ok || !res.body) {
       throw new Error(`下載失敗 (HTTP ${res.status})`)
@@ -374,7 +454,7 @@ export async function downloadServerCore(
       const now = Date.now()
       if (now - lastReportAt >= 120) {
         lastReportAt = now
-        const maxPct = info.isInstaller ? 55 : 99
+        const maxPct = info.isInstaller || info.isBedrockZip ? 75 : 99
         const percent = totalBytes > 0 ? Math.min(maxPct, Math.round((downloadedBytes / totalBytes) * maxPct)) : 35
         onProgress?.({
           taskId,
@@ -390,6 +470,75 @@ export async function downloadServerCore(
     const fileStream = createWriteStream(tempPath)
     await pipeline(nodeStream, fileStream)
     await fs.rename(tempPath, finalPath)
+
+    // 基岩版官方封裝為 zip，下載後安全解壓並清理壓縮檔
+    if (info.isBedrockZip) {
+      onProgress?.({
+        taskId,
+        stage: 'installing',
+        percent: 85,
+        message: '正在解壓縮基岩版伺服器檔案...'
+      })
+
+      const zip = new AdmZip(finalPath)
+      const preserveIfExists = new Set(['server.properties', 'allowlist.json', 'permissions.json'])
+      const resolvedRoot = path.resolve(targetDir)
+
+      for (const entry of zip.getEntries()) {
+        const normalized = entry.entryName.replace(/\\/g, '/')
+        if (normalized.includes('..') || path.isAbsolute(normalized)) {
+          throw new Error('壓縮檔包含不安全路徑，已中止解壓縮')
+        }
+        const outPath = path.resolve(resolvedRoot, normalized)
+        const rel = path.relative(resolvedRoot, outPath)
+        if (rel.startsWith('..') || path.isAbsolute(rel)) {
+          throw new Error('壓縮檔路徑超出目標資料夾邊界')
+        }
+
+        if (entry.isDirectory) {
+          await fs.mkdir(outPath, { recursive: true })
+          continue
+        }
+
+        if (preserveIfExists.has(normalized.toLowerCase())) {
+          try {
+            await fs.access(outPath)
+            continue
+          } catch {
+            // file doesn't exist yet, extract normally
+          }
+        }
+
+        await fs.mkdir(path.dirname(outPath), { recursive: true })
+        await fs.writeFile(outPath, entry.getData())
+      }
+
+      await fs.rm(finalPath, { force: true }).catch(() => undefined)
+
+      const exeName = process.platform === 'win32' ? 'bedrock_server.exe' : 'bedrock_server'
+      const exePath = path.join(targetDir, exeName)
+      try {
+        await fs.access(exePath)
+      } catch {
+        throw new Error(`解壓縮完成，但找不到基岩版執行檔：${exeName}`)
+      }
+      if (process.platform !== 'win32') {
+        await fs.chmod(exePath, 0o755).catch(() => undefined)
+      }
+
+      onProgress?.({
+        taskId,
+        stage: 'done',
+        percent: 100,
+        message: `基岩版 ${mcVersion} 安裝完成：${exeName}`
+      })
+
+      return {
+        jarFile: exeName,
+        fullPath: exePath,
+        launchMode: 'executable'
+      }
+    }
 
     // Forge / NeoForge 需執行 --installServer 產生 libraries 與 args 檔
     if (info.isInstaller) {

@@ -83,6 +83,7 @@ export function JvmSettingsTab({ instance }: { instance: ServerInstance }) {
     }
   }
 
+  const isBedrock = instance.coreType === 'bedrock' || instance.launchMode === 'executable'
   const totalMem = systemInfo?.totalMemoryMb ?? 16384
   const maxSelectableMem = Math.min(24576, Math.max(4096, Math.floor(totalMem / 1024) * 1024 - 2048))
 
@@ -126,103 +127,111 @@ export function JvmSettingsTab({ instance }: { instance: ServerInstance }) {
           </div>
         </div>
 
-        {/* Java path */}
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-zinc-300">Java 執行檔</label>
-          <div className="flex gap-2">
-            <select
-              value={javaPath}
-              onChange={(e) => setJavaPath(e.target.value)}
-              className="flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-200 outline-none focus:border-emerald-500"
-            >
-              {javaRuntimes.map((j) => (
-                <option key={j.path} value={j.path}>
-                  Java {j.majorVersion} ({j.version}){j.vendor ? ` - ${j.vendor}` : ''} — {j.path}
-                </option>
-              ))}
-              {javaPath && !javaRuntimes.some((j) => j.path === javaPath) && (
-                <option value={javaPath}>自訂：{javaPath}</option>
-              )}
-            </select>
-            <button
-              type="button"
-              onClick={() => void handleBrowseJava()}
-              className="cursor-pointer rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs text-zinc-200 hover:bg-zinc-700"
-            >
-              手動指定
-            </button>
+        {isBedrock ? (
+          <div className="rounded-xl border border-teal-500/30 bg-teal-500/10 p-4 text-xs text-teal-200">
+            此實例為基岩版原生伺服器執行檔（<code>{jarFile}</code>），無需配置 Java 路徑或 JVM 記憶體參數。
           </div>
-        </div>
-
-        {/* Memory sliders */}
-        <div className="grid grid-cols-1 gap-4 rounded-xl border border-zinc-800 bg-zinc-950/60 p-4 md:grid-cols-2">
-          <div>
-            <div className="mb-1.5 flex justify-between text-xs">
-              <span className="text-zinc-300">最小記憶體 (-Xms)</span>
-              <span className="font-mono text-emerald-400">{minMemoryMb} MB</span>
+        ) : (
+          <>
+            {/* Java path */}
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-zinc-300">Java 執行檔</label>
+              <div className="flex gap-2">
+                <select
+                  value={javaPath}
+                  onChange={(e) => setJavaPath(e.target.value)}
+                  className="flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-200 outline-none focus:border-emerald-500"
+                >
+                  {javaRuntimes.map((j) => (
+                    <option key={j.path} value={j.path}>
+                      Java {j.majorVersion} ({j.version}){j.vendor ? ` - ${j.vendor}` : ''} — {j.path}
+                    </option>
+                  ))}
+                  {javaPath && !javaRuntimes.some((j) => j.path === javaPath) && (
+                    <option value={javaPath}>自訂：{javaPath}</option>
+                  )}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => void handleBrowseJava()}
+                  className="cursor-pointer rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs text-zinc-200 hover:bg-zinc-700"
+                >
+                  手動指定
+                </button>
+              </div>
             </div>
-            <input
-              type="range"
-              min={512}
-              max={maxMemoryMb}
-              step={512}
-              value={minMemoryMb}
-              onChange={(e) => setMinMemoryMb(Number(e.target.value))}
-              className="w-full accent-emerald-500"
-            />
-          </div>
 
-          <div>
-            <div className="mb-1.5 flex justify-between text-xs">
-              <span className="text-zinc-300">最大記憶體 (-Xmx)</span>
-              <span className="font-mono text-emerald-400">{maxMemoryMb} MB</span>
+            {/* Memory sliders */}
+            <div className="grid grid-cols-1 gap-4 rounded-xl border border-zinc-800 bg-zinc-950/60 p-4 md:grid-cols-2">
+              <div>
+                <div className="mb-1.5 flex justify-between text-xs">
+                  <span className="text-zinc-300">最小記憶體 (-Xms)</span>
+                  <span className="font-mono text-emerald-400">{minMemoryMb} MB</span>
+                </div>
+                <input
+                  type="range"
+                  min={512}
+                  max={maxMemoryMb}
+                  step={512}
+                  value={minMemoryMb}
+                  onChange={(e) => setMinMemoryMb(Number(e.target.value))}
+                  className="w-full accent-emerald-500"
+                />
+              </div>
+
+              <div>
+                <div className="mb-1.5 flex justify-between text-xs">
+                  <span className="text-zinc-300">最大記憶體 (-Xmx)</span>
+                  <span className="font-mono text-emerald-400">{maxMemoryMb} MB</span>
+                </div>
+                <input
+                  type="range"
+                  min={1024}
+                  max={maxSelectableMem}
+                  step={512}
+                  value={maxMemoryMb}
+                  onChange={(e) => {
+                    const next = Number(e.target.value)
+                    setMaxMemoryMb(next)
+                    if (minMemoryMb > next) setMinMemoryMb(next)
+                  }}
+                  className="w-full accent-emerald-500"
+                />
+              </div>
             </div>
-            <input
-              type="range"
-              min={1024}
-              max={maxSelectableMem}
-              step={512}
-              value={maxMemoryMb}
-              onChange={(e) => {
-                const next = Number(e.target.value)
-                setMaxMemoryMb(next)
-                if (minMemoryMb > next) setMinMemoryMb(next)
-              }}
-              className="w-full accent-emerald-500"
-            />
-          </div>
-        </div>
 
-        {/* Aikar's Flags */}
-        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-zinc-800 bg-zinc-950/50 p-3.5">
-          <input
-            type="checkbox"
-            checked={useAikarFlags}
-            onChange={(e) => setUseAikarFlags(e.target.checked)}
-            className="mt-0.5 rounded accent-emerald-500"
-          />
-          <div>
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
-              <Zap className="h-3.5 w-3.5 text-emerald-400" />
-              啟用 Aikar&apos;s Flags (G1GC 最佳化)
+            {/* Aikar's Flags */}
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-zinc-800 bg-zinc-950/50 p-3.5">
+              <input
+                type="checkbox"
+                checked={useAikarFlags}
+                onChange={(e) => setUseAikarFlags(e.target.checked)}
+                className="mt-0.5 rounded accent-emerald-500"
+              />
+              <div>
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
+                  <Zap className="h-3.5 w-3.5 text-emerald-400" />
+                  啟用 Aikar&apos;s Flags (G1GC 最佳化)
+                </div>
+                <p className="mt-0.5 text-[11px] text-zinc-400">
+                  自動套用社群推薦的垃圾回收參數，顯著降低大型多人伺服器停頓與掉 TPS 現象。
+                </p>
+              </div>
+            </label>
+
+            {/* Custom JVM args */}
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-zinc-300">額外自訂 JVM 參數（以空白分隔）</label>
+              <input
+                type="text"
+                value={customJvmArgsText}
+                onChange={(e) => setCustomJvmArgsText(e.target.value)}
+                placeholder="例如：-Dpaper.playerconnection.keepalive=60"
+                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-200 outline-none focus:border-emerald-500"
+              />
             </div>
-            <p className="mt-0.5 text-[11px] text-zinc-400">
-              自動套用社群推薦的垃圾回收參數，顯著降低大型多人伺服器停頓與掉 TPS 現象。
-            </p>
-          </div>
-        </label>
-
-        {/* Custom JVM args */}
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-zinc-300">額外自訂 JVM 參數（以空白分隔）</label>
-          <input
-            type="text"
-            value={customJvmArgsText}
-            onChange={(e) => setCustomJvmArgsText(e.target.value)}
-            placeholder="例如：-Dpaper.playerconnection.keepalive=60"
-            className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-200 outline-none focus:border-emerald-500"
-          />
-        </div>
+          </>
+        )}
 
         <div className="flex justify-end">
           <button

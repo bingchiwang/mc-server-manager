@@ -104,79 +104,102 @@ export class ProcessManager extends EventEmitter {
       throw new Error('伺服器已在運行或啟動中')
     }
 
-    const isArgsMode = instance.launchMode === 'args-file' && Boolean(instance.argsFile)
-    if (isArgsMode && instance.argsFile) {
-      const argsFullPath = path.resolve(instance.directory, instance.argsFile)
+    const isExecutableMode = instance.launchMode === 'executable' || instance.coreType === 'bedrock'
+    const isArgsMode = !isExecutableMode && instance.launchMode === 'args-file' && Boolean(instance.argsFile)
+
+    let spawnBinary: string
+    let spawnArgs: string[]
+
+    if (isExecutableMode) {
+      const execPath = path.resolve(instance.directory, instance.jarFile)
       try {
-        await fs.access(argsFullPath)
+        await fs.access(execPath)
       } catch {
-        throw new Error(`找不到核心啟動參數檔：${argsFullPath}`)
+        throw new Error(`找不到基岩版伺服器執行檔：${execPath}`)
       }
+      spawnBinary = execPath
+      spawnArgs = []
     } else {
-      const jarPath = path.resolve(instance.directory, instance.jarFile)
-      try {
-        await fs.access(jarPath)
-      } catch {
-        throw new Error(`找不到伺服器核心檔案：${jarPath}`)
-      }
-    }
-
-    if (!instance.javaPath) {
-      throw new Error('尚未設定 Java 執行檔路徑')
-    }
-
-    if (instance.autoAcceptEula) {
-      const eulaPath = path.join(instance.directory, 'eula.txt')
-      let needWrite = true
-      try {
-        const content = await fs.readFile(eulaPath, 'utf-8')
-        if (/^\s*eula\s*=\s*true\s*$/im.test(content)) {
-          needWrite = false
+      if (isArgsMode && instance.argsFile) {
+        const argsFullPath = path.resolve(instance.directory, instance.argsFile)
+        try {
+          await fs.access(argsFullPath)
+        } catch {
+          throw new Error(`找不到核心啟動參數檔：${argsFullPath}`)
         }
-      } catch {
-        // file does not exist
+      } else {
+        const jarPath = path.resolve(instance.directory, instance.jarFile)
+        try {
+          await fs.access(jarPath)
+        } catch {
+          throw new Error(`找不到伺服器核心檔案：${jarPath}`)
+        }
       }
-      if (needWrite) {
-        await fs.writeFile(
-          eulaPath,
-          `# Auto-accepted by MC Server Manager\neula=true\n`,
-          'utf-8'
-        )
+
+      if (!instance.javaPath) {
+        throw new Error('尚未設定 Java 執行檔路徑')
       }
-    }
 
-    const jvmArgs: string[] = [
-      `-Xms${instance.minMemoryMb}M`,
-      `-Xmx${instance.maxMemoryMb}M`,
-      '-Dfile.encoding=UTF-8',
-      '-Dstdout.encoding=UTF-8',
-      '-Dstderr.encoding=UTF-8'
-    ]
+      if (instance.autoAcceptEula) {
+        const eulaPath = path.join(instance.directory, 'eula.txt')
+        let needWrite = true
+        try {
+          const content = await fs.readFile(eulaPath, 'utf-8')
+          if (/^\s*eula\s*=\s*true\s*$/im.test(content)) {
+            needWrite = false
+          }
+        } catch {
+          // file does not exist
+        }
+        if (needWrite) {
+          await fs.writeFile(
+            eulaPath,
+            `# Auto-accepted by MC Server Manager\neula=true\n`,
+            'utf-8'
+          )
+        }
+      }
 
-    if (instance.useAikarFlags) {
-      jvmArgs.push(...buildAikarFlags(instance.maxMemoryMb))
-    }
+      const jvmArgs: string[] = [
+        `-Xms${instance.minMemoryMb}M`,
+        `-Xmx${instance.maxMemoryMb}M`,
+        '-Dfile.encoding=UTF-8',
+        '-Dstdout.encoding=UTF-8',
+        '-Dstderr.encoding=UTF-8'
+      ]
 
-    if (instance.customJvmArgs.length > 0) {
-      jvmArgs.push(...instance.customJvmArgs.filter((arg) => arg.trim().length > 0))
-    }
+      if (instance.useAikarFlags) {
+        jvmArgs.push(...buildAikarFlags(instance.maxMemoryMb))
+      }
 
-    if (isArgsMode && instance.argsFile) {
-      jvmArgs.push(`@${instance.argsFile}`, 'nogui')
-    } else {
-      jvmArgs.push('-jar', instance.jarFile, 'nogui')
+      if (instance.customJvmArgs.length > 0) {
+        jvmArgs.push(...instance.customJvmArgs.filter((arg) => arg.trim().length > 0))
+      }
+
+      if (isArgsMode && instance.argsFile) {
+        jvmArgs.push(`@${instance.argsFile}`, 'nogui')
+      } else {
+        jvmArgs.push('-jar', instance.jarFile, 'nogui')
+      }
+
+      spawnBinary = instance.javaPath
+      spawnArgs = jvmArgs
     }
 
     this.appendLog(
       instance.id,
       'system',
-      `[系統] 正在啟動伺服器：${instance.javaPath} ${jvmArgs.join(' ')}`
+      `[系統] 正在啟動伺服器：${spawnBinary}${spawnArgs.length > 0 ? ` ${spawnArgs.join(' ')}` : ''}`
     )
 
-    const child = spawn(instance.javaPath, jvmArgs, {
+    const child = spawn(spawnBinary, spawnArgs, {
       cwd: instance.directory,
       windowsHide: true,
-      stdio: 'pipe'
+      stdio: 'pipe',
+      env:
+        process.platform !== 'win32' && isExecutableMode
+          ? { ...process.env, LD_LIBRARY_PATH: instance.directory }
+          : process.env
     })
 
     const managedItem: ManagedProcess = {
@@ -198,7 +221,10 @@ export class ProcessManager extends EventEmitter {
       if (!cleaned) return
       this.appendLog(instance.id, stream, cleaned)
 
-      if (managedItem.status === 'starting' && /Done\s*\([\d.,]+s\)!/i.test(cleaned)) {
+      if (
+        managedItem.status === 'starting' &&
+        (/Done\s*\([\d.,]+s\)!/i.test(cleaned) || /Server started\./i.test(cleaned))
+      ) {
         this.updateStatus(instance.id, 'running')
         this.appendLog(instance.id, 'system', '[系統] 伺服器已啟動完成，可開始連線！')
       }

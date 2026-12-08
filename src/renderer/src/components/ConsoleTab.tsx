@@ -4,10 +4,18 @@ import { Send, Trash2, ArrowDownToLine, Search, Terminal } from 'lucide-react'
 import type { ConsoleLogEntry, ServerInstance } from '@shared/types'
 import { useAppStore } from '../store/useAppStore'
 
-const QUICK_COMMANDS = [
+const JAVA_QUICK_COMMANDS = [
   { label: '立即存檔', cmd: 'save-all' },
   { label: '在線玩家', cmd: 'list' },
   { label: '白名單', cmd: 'whitelist list' },
+  { label: '調成白天', cmd: 'time set day' },
+  { label: '放晴天氣', cmd: 'weather clear' }
+]
+
+const BEDROCK_QUICK_COMMANDS = [
+  { label: '在線玩家', cmd: 'list' },
+  { label: '白名單', cmd: 'allowlist list' },
+  { label: '重載白名單', cmd: 'allowlist reload' },
   { label: '調成白天', cmd: 'time set day' },
   { label: '放晴天氣', cmd: 'weather clear' }
 ]
@@ -159,7 +167,7 @@ export function ConsoleTab({ instance }: { instance: ServerInstance }) {
       {/* Quick command bar */}
       <div className="flex flex-wrap items-center gap-1.5 border-b border-zinc-800/70 bg-zinc-900/40 px-4 py-2">
         <span className="mr-1 text-[11px] text-zinc-500">快捷指令：</span>
-        {QUICK_COMMANDS.map((item) => (
+        {(instance.coreType === 'bedrock' ? BEDROCK_QUICK_COMMANDS : JAVA_QUICK_COMMANDS).map((item) => (
           <button
             key={item.cmd}
             disabled={!isInteractive}

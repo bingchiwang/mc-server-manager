@@ -27,7 +27,7 @@ Minecraft 伺服器需要 Java 執行環境（軟體啟動後會自動偵測本�
 
 ## 主要功能
 
-- **五大核心一鍵建服與既有匯入**：內建 **Paper**、**Fabric**、**Forge**、**NeoForge**、**Vanilla** 官方 API 版本查詢與進度下載；Forge / NeoForge 自動執行 `--installServer` 並以 `@win_args.txt` 啟動；亦可直接匯入既有伺服器資料夾。
+- **六大核心一鍵建服與既有匯入**：內建 **Paper**、**Fabric**、**Forge**、**NeoForge**、**Vanilla** 與 **基岩版 (Bedrock Dedicated Server)** 官方 API 版本查詢與自動下載安裝；基岩版免 Java、預設 UDP `19132` 並支援 RakNet 即時人數查詢；Forge / NeoForge 自動執行 `--installServer` 並以 `@win_args.txt` 啟動；亦可直接匯入既有伺服器資料夾。
 - **Modrinth 線上商店 + 本地模組插件管理**：支援在軟體內搜尋 Modrinth 並自動篩選伺服器相容版本一鍵安裝 `.jar`，亦支援拖曳本地檔案安裝、自動解析 `fabric.mod.json` / `mods.toml` / `neoforge.mods.toml` / `plugin.yml` 與一鍵啟用/停用。
 - **玩家與權限管理面板**：視覺化檢視在線玩家（一鍵踢出 / 設 OP / 封鎖），離線與運行中皆可管理 `ops.json`、`whitelist.json`（含白名單總開關）與 `banned-players.json`。
 - **內建檔案管理器與文字編輯器**：安全限制於實例目錄內瀏覽、建立資料夾、改名與刪除，點擊 `.yml` / `.json` / `.toml` / `.properties` / `.txt` 可直接編輯並以 `Ctrl+S` 儲存。

@@ -32,6 +32,7 @@ export function DashboardTab({ instance }: { instance: ServerInstance }) {
   const latest = history[history.length - 1]
   const isRunning = status === 'running' || status === 'starting'
 
+  const isBedrock = instance.coreType === 'bedrock' || instance.launchMode === 'executable'
   const cpuSeries = history.map((m) => m.cpuPercent)
   const memSeries = history.map((m) => m.memoryMb)
 
@@ -97,6 +98,7 @@ export function DashboardTab({ instance }: { instance: ServerInstance }) {
             localhost:{instance.port}
           </div>
           <p className="mt-2 truncate text-[11px] text-zinc-500">
+            {isBedrock ? 'UDP 協議 · ' : 'TCP 協議 · '}
             {runtime?.pid ? `進程 PID: ${runtime.pid}` : '尚未啟動進程'}
           </p>
         </div>
@@ -135,15 +137,23 @@ export function DashboardTab({ instance }: { instance: ServerInstance }) {
               </dd>
             </div>
             <div className="rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-3">
-              <dt className="text-zinc-500">JVM 記憶體與優化</dt>
+              <dt className="text-zinc-500">{isBedrock ? '執行環境' : 'JVM 記憶體與優化'}</dt>
               <dd className="mt-1 flex items-center gap-2 font-medium text-zinc-200">
-                <span>
-                  {instance.minMemoryMb}MB – {instance.maxMemoryMb}MB
-                </span>
-                {instance.useAikarFlags && (
-                  <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-300">
-                    <Zap className="h-3 w-3" /> Aikar&apos;s Flags
+                {isBedrock ? (
+                  <span className="rounded bg-teal-500/15 px-1.5 py-0.5 text-[11px] text-teal-300">
+                    原生執行檔（免 Java）
                   </span>
+                ) : (
+                  <>
+                    <span>
+                      {instance.minMemoryMb}MB – {instance.maxMemoryMb}MB
+                    </span>
+                    {instance.useAikarFlags && (
+                      <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-300">
+                        <Zap className="h-3 w-3" /> Aikar&apos;s Flags
+                      </span>
+                    )}
+                  </>
                 )}
               </dd>
             </div>
@@ -160,10 +170,12 @@ export function DashboardTab({ instance }: { instance: ServerInstance }) {
               <dt className="text-zinc-500">實例目錄</dt>
               <dd className="mt-1 truncate font-mono text-zinc-300">{instance.directory}</dd>
             </div>
-            <div className="rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-3 sm:col-span-2">
-              <dt className="text-zinc-500">Java 路徑</dt>
-              <dd className="mt-1 truncate font-mono text-zinc-300">{instance.javaPath}</dd>
-            </div>
+            {!isBedrock && (
+              <div className="rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-3 sm:col-span-2">
+                <dt className="text-zinc-500">Java 路徑</dt>
+                <dd className="mt-1 truncate font-mono text-zinc-300">{instance.javaPath}</dd>
+              </div>
+            )}
           </dl>
         </div>
 

@@ -173,6 +173,36 @@ export function AddonsTab({ instance }: { instance: ServerInstance }) {
 
   const folderName = kind === 'mod' ? 'mods' : 'plugins'
 
+  if (instance.coreType === 'bedrock') {
+    return (
+      <div className="space-y-4">
+        <div className="rounded-xl border border-teal-500/30 bg-teal-500/10 p-5">
+          <h3 className="text-sm font-semibold text-teal-200">基岩版附加包 (Behavior Packs / Resource Packs)</h3>
+          <p className="mt-1.5 text-xs leading-relaxed text-teal-100/80">
+            基岩版不使用 Java 版 <code>.jar</code> 插件或 Modrinth 模組，而是使用行為包與資源包資料夾。你可以點擊下方按鈕快速開啟對應目錄，並於世界資料夾內設定{' '}
+            <code>world_behavior_packs.json</code> / <code>world_resource_packs.json</code>（亦可直接切換至「檔案管理」分頁編輯）。
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2.5">
+            <button
+              onClick={() => void window.mcApi.system.openFolder(`${instance.directory}\\behavior_packs`)}
+              className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-teal-500/40 bg-zinc-900 px-3.5 py-2 text-xs font-medium text-teal-200 hover:bg-zinc-800"
+            >
+              <FolderOpen className="h-3.5 w-3.5" />
+              開啟 behavior_packs
+            </button>
+            <button
+              onClick={() => void window.mcApi.system.openFolder(`${instance.directory}\\resource_packs`)}
+              className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-teal-500/40 bg-zinc-900 px-3.5 py-2 text-xs font-medium text-teal-200 hover:bg-zinc-800"
+            >
+              <FolderOpen className="h-3.5 w-3.5" />
+              開啟 resource_packs
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div
       onDragOver={(e) => {

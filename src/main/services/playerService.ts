@@ -86,10 +86,57 @@ export class PlayerService {
   }
 
   async getState(instance: ServerInstance): Promise<PlayersState> {
+    const propsPath = resolveSafeChildPath(instance.directory, 'server.properties')
+    const isBedrock = instance.coreType === 'bedrock'
+
+    if (isBedrock) {
+      interface BedrockAllowEntry {
+        name: string
+        xuid?: string
+        ignoresPlayerLimit?: boolean
+      }
+      interface BedrockPermEntry {
+        permission: string
+        xuid: string
+      }
+      const allowlistPath = resolveSafeChildPath(instance.directory, 'allowlist.json')
+      const permsPath = resolveSafeChildPath(instance.directory, 'permissions.json')
+
+      const [allowlist, perms] = await Promise.all([
+        readJsonArray<BedrockAllowEntry>(allowlistPath),
+        readJsonArray<BedrockPermEntry>(permsPath)
+      ])
+
+      const xuidToName = new Map(allowlist.filter((a) => a.xuid).map((a) => [a.xuid!, a.name]))
+      const ops: OpEntry[] = perms
+        .filter((p) => p.permission === 'operator')
+        .map((p) => ({
+          uuid: p.xuid,
+          name: xuidToName.get(p.xuid) ?? `XUID:${p.xuid}`,
+          level: 4,
+          bypassesPlayerLimit: false
+        }))
+
+      const whitelist: WhitelistEntry[] = allowlist.map((a) => ({
+        uuid: a.xuid || a.name,
+        name: a.name
+      }))
+
+      let whitelistEnabled = false
+      try {
+        const propsRaw = await fs.readFile(propsPath, 'utf-8')
+        const props = parseProperties(propsRaw)
+        whitelistEnabled = props['allow-list'] === 'true'
+      } catch {
+        // default false
+      }
+
+      return { ops, whitelist, banned: [], whitelistEnabled }
+    }
+
     const opsPath = resolveSafeChildPath(instance.directory, 'ops.json')
     const whitelistPath = resolveSafeChildPath(instance.directory, 'whitelist.json')
     const bannedPath = resolveSafeChildPath(instance.directory, 'banned-players.json')
-    const propsPath = resolveSafeChildPath(instance.directory, 'server.properties')
 
     const [ops, whitelist, banned] = await Promise.all([
       readJsonArray<OpEntry>(opsPath),
@@ -110,7 +157,8 @@ export class PlayerService {
   }
 
   async setWhitelistEnabled(instance: ServerInstance, enabled: boolean): Promise<PlayersState> {
-    if (this.isServerRunning(instance.id)) {
+    const isBedrock = instance.coreType === 'bedrock'
+    if (this.isServerRunning(instance.id) && !isBedrock) {
       this.processManager.sendCommand(instance.id, enabled ? 'whitelist on' : 'whitelist off')
       await sleep(300)
     }
@@ -122,7 +170,8 @@ export class PlayerService {
     } catch {
       // create if missing
     }
-    const next = serializeProperties(original, { 'white-list': enabled ? 'true' : 'false' })
+    const key = isBedrock ? 'allow-list' : 'white-list'
+    const next = serializeProperties(original, { [key]: enabled ? 'true' : 'false' })
     await fs.writeFile(propsPath, next, 'utf-8')
     return this.getState(instance)
   }
@@ -133,6 +182,10 @@ export class PlayerService {
       this.processManager.sendCommand(instance.id, `op ${clean}`)
       await sleep(400)
       return this.getState(instance)
+    }
+
+    if (instance.coreType === 'bedrock') {
+      throw new Error('基岩版需於伺服器啟動後透過 op 指令授予玩家管理員權限（系統會自動寫入 XUID）')
     }
 
     const opsPath = resolveSafeChildPath(instance.directory, 'ops.json')
@@ -158,6 +211,10 @@ export class PlayerService {
       return this.getState(instance)
     }
 
+    if (instance.coreType === 'bedrock') {
+      throw new Error('基岩版請於伺服器啟動後執行 deop 指令移除管理員')
+    }
+
     const opsPath = resolveSafeChildPath(instance.directory, 'ops.json')
     const list = await readJsonArray<OpEntry>(opsPath)
     const next = list.filter((item) => item.name.toLowerCase() !== clean.toLowerCase())
@@ -167,6 +224,21 @@ export class PlayerService {
 
   async addWhitelist(instance: ServerInstance, playerName: string): Promise<PlayersState> {
     const clean = sanitizePlayerName(playerName)
+    if (instance.coreType === 'bedrock') {
+      if (this.isServerRunning(instance.id)) {
+        this.processManager.sendCommand(instance.id, `allowlist add ${clean}`)
+        await sleep(400)
+        return this.getState(instance)
+      }
+      const allowlistPath = resolveSafeChildPath(instance.directory, 'allowlist.json')
+      const list = await readJsonArray<{ ignoresPlayerLimit: boolean; name: string }>(allowlistPath)
+      if (!list.some((item) => item.name.toLowerCase() === clean.toLowerCase())) {
+        list.push({ ignoresPlayerLimit: false, name: clean })
+        await writeJsonArray(allowlistPath, list)
+      }
+      return this.getState(instance)
+    }
+
     if (this.isServerRunning(instance.id)) {
       this.processManager.sendCommand(instance.id, `whitelist add ${clean}`)
       await sleep(400)
@@ -188,6 +260,19 @@ export class PlayerService {
 
   async removeWhitelist(instance: ServerInstance, playerName: string): Promise<PlayersState> {
     const clean = sanitizePlayerName(playerName)
+    if (instance.coreType === 'bedrock') {
+      if (this.isServerRunning(instance.id)) {
+        this.processManager.sendCommand(instance.id, `allowlist remove ${clean}`)
+        await sleep(400)
+        return this.getState(instance)
+      }
+      const allowlistPath = resolveSafeChildPath(instance.directory, 'allowlist.json')
+      const list = await readJsonArray<{ ignoresPlayerLimit: boolean; name: string }>(allowlistPath)
+      const next = list.filter((item) => item.name.toLowerCase() !== clean.toLowerCase())
+      await writeJsonArray(allowlistPath, next)
+      return this.getState(instance)
+    }
+
     if (this.isServerRunning(instance.id)) {
       this.processManager.sendCommand(instance.id, `whitelist remove ${clean}`)
       await sleep(400)

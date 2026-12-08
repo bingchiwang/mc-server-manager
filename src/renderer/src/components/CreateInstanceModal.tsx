@@ -76,6 +76,16 @@ export function CreateInstanceModal() {
     }
   }, [createModalOpen, mode, coreType])
 
+  // 切換 Bedrock / Java 時自動調整預設埠號
+  useEffect(() => {
+    if (!createModalOpen || mode !== 'download') return
+    if (coreType === 'bedrock' && port === 25565) {
+      setPort(19132)
+    } else if (coreType !== 'bedrock' && port === 19132) {
+      setPort(25565)
+    }
+  }, [createModalOpen, mode, coreType, port])
+
   // 依 MC 版本自動挑選最合適的本機 Java
   const recommendedJavaMajor = useMemo(
     () => (mode === 'download' && mcVersion ? getRecommendedJavaMajor(mcVersion) : 21),
@@ -111,6 +121,9 @@ export function CreateInstanceModal() {
       setScannedJars(jars)
       if (jars.length > 0) {
         setJarFile(jars[0])
+        if (jars[0].toLowerCase().startsWith('bedrock_server')) {
+          setPort(19132)
+        }
       }
       const folderName = selected.split(/[\\/]/).filter(Boolean).pop()
       if (folderName) setName(folderName)
@@ -130,6 +143,10 @@ export function CreateInstanceModal() {
     e.preventDefault()
     setErrorMsg(null)
 
+    const isBedrockSelected =
+      (mode === 'download' && coreType === 'bedrock') ||
+      (mode === 'import' && jarFile.toLowerCase().startsWith('bedrock_server'))
+
     if (!name.trim()) {
       setErrorMsg('請輸入伺服器名稱')
       return
@@ -138,7 +155,7 @@ export function CreateInstanceModal() {
       setErrorMsg('請選擇伺服器存放目錄')
       return
     }
-    if (!javaPath.trim()) {
+    if (!isBedrockSelected && !javaPath.trim()) {
       setErrorMsg('請指定 Java 執行檔路徑')
       return
     }
@@ -148,7 +165,7 @@ export function CreateInstanceModal() {
       let resolvedJar = jarFile
       let resolvedVersion = mcVersion || 'custom'
       let resolvedCore: ServerCoreType = mode === 'download' ? coreType : 'custom'
-      let resolvedLaunchMode: 'jar' | 'args-file' = 'jar'
+      let resolvedLaunchMode: 'jar' | 'args-file' | 'executable' = isBedrockSelected ? 'executable' : 'jar'
       let resolvedArgsFile: string | undefined
 
       if (mode === 'download') {
@@ -161,18 +178,21 @@ export function CreateInstanceModal() {
           coreType,
           mcVersion,
           targetDir: directory,
-          javaPath: javaPath.trim()
+          javaPath: isBedrockSelected ? undefined : javaPath.trim()
         })
         resolvedJar = result.jarFile
         resolvedLaunchMode = result.launchMode
         resolvedArgsFile = result.argsFile
       } else {
         if (!resolvedJar.trim()) {
-          throw new Error('請選擇或輸入伺服器核心 .jar 檔名')
+          throw new Error('請選擇或輸入伺服器核心檔名')
         }
         resolvedVersion = 'imported'
         const lower = resolvedJar.toLowerCase()
-        if (lower.includes('paper')) resolvedCore = 'paper'
+        if (lower.startsWith('bedrock_server')) {
+          resolvedCore = 'bedrock'
+          resolvedLaunchMode = 'executable'
+        } else if (lower.includes('paper')) resolvedCore = 'paper'
         else if (lower.includes('fabric')) resolvedCore = 'fabric'
         else if (lower.includes('neoforge')) resolvedCore = 'neoforge'
         else if (lower.includes('forge')) resolvedCore = 'forge'
@@ -187,12 +207,12 @@ export function CreateInstanceModal() {
         jarFile: resolvedJar,
         launchMode: resolvedLaunchMode,
         argsFile: resolvedArgsFile,
-        javaPath: javaPath.trim(),
+        javaPath: isBedrockSelected ? '' : javaPath.trim(),
         minMemoryMb,
         maxMemoryMb,
-        useAikarFlags,
+        useAikarFlags: isBedrockSelected ? false : useAikarFlags,
         port,
-        autoAcceptEula
+        autoAcceptEula: isBedrockSelected ? false : autoAcceptEula
       })
 
       await refreshInstances()
@@ -206,6 +226,10 @@ export function CreateInstanceModal() {
       setSubmitting(false)
     }
   }
+
+  const isBedrockMode =
+    (mode === 'download' && coreType === 'bedrock') ||
+    (mode === 'import' && jarFile.toLowerCase().startsWith('bedrock_server'))
 
   const totalMem = systemInfo?.totalMemoryMb ?? 16384
   const maxSelectableMem = Math.min(24576, Math.max(4096, Math.floor(totalMem / 1024) * 1024 - 2048))
@@ -298,8 +322,8 @@ export function CreateInstanceModal() {
             <div className="space-y-4">
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-zinc-300">伺服器核心</label>
-                <div className="grid grid-cols-5 gap-1.5">
-                  {(['paper', 'fabric', 'forge', 'neoforge', 'vanilla'] as const).map((type) => (
+                <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+                  {(['paper', 'fabric', 'forge', 'neoforge', 'vanilla', 'bedrock'] as const).map((type) => (
                     <button
                       key={type}
                       type="button"
@@ -310,16 +334,17 @@ export function CreateInstanceModal() {
                           : 'border-zinc-700 bg-zinc-950 text-zinc-400 hover:border-zinc-600'
                       }`}
                     >
-                      {type === 'neoforge' ? 'NeoForge' : type}
+                      {type === 'neoforge' ? 'NeoForge' : type === 'bedrock' ? '基岩版' : type}
                     </button>
                   ))}
                 </div>
                 <p className="mt-1.5 text-[11px] text-zinc-500">
-                  {coreType === 'paper' && '高效能插件服首選，相容 Spigot / Bukkit 插件'}
-                  {coreType === 'fabric' && '輕量現代化模組服核心，免手動跑安裝器'}
-                  {coreType === 'forge' && '經典大型模組服核心，自動執行官方安裝器並配置 @win_args.txt'}
-                  {coreType === 'neoforge' && '新一代 Forge 分支（1.20.4+ 主流模組生態），自動完成安裝'}
-                  {coreType === 'vanilla' && 'Mojang 官方原版核心，純粹原味體驗'}
+                  {coreType === 'paper' && '高效能 Java 插件服首選，相容 Spigot / Bukkit 插件'}
+                  {coreType === 'fabric' && '輕量現代化 Java 模組服核心，免手動跑安裝器'}
+                  {coreType === 'forge' && '經典大型 Java 模組服核心，自動執行官方安裝器並配置 @win_args.txt'}
+                  {coreType === 'neoforge' && '新一代 Java 模組生態核心（1.20.4+），自動完成安裝'}
+                  {coreType === 'vanilla' && 'Mojang 官方 Java 原版核心，純粹原味體驗'}
+                  {coreType === 'bedrock' && '官方基岩版伺服器 (BDS) — 支援手機、主機與 Win10/11 跨平台連線，免安裝 Java！'}
                 </p>
               </div>
 
@@ -336,11 +361,11 @@ export function CreateInstanceModal() {
                   {versions.map((v) => (
                     <option key={v.version} value={v.version}>
                       {v.version}
-                      {v.loaderVersion ? ` (${coreType} ${v.loaderVersion})` : ''}
+                      {v.loaderVersion ? ` (${coreType === 'bedrock' ? v.loaderVersion : `${coreType} ${v.loaderVersion}`})` : ''}
                     </option>
                   ))}
                 </select>
-                {mcVersion && (
+                {mcVersion && coreType !== 'bedrock' && (
                   <p className="mt-1 text-[11px] text-zinc-500">
                     建議最低 Java 版本：Java {recommendedJavaMajor}+
                   </p>
@@ -397,77 +422,84 @@ export function CreateInstanceModal() {
             </div>
           </div>
 
-          {/* Java selection */}
-          <div>
-            <label className="mb-1.5 block text-xs font-medium text-zinc-300">Java 執行環境</label>
-            <div className="flex gap-2">
-              <select
-                value={javaPath}
-                onChange={(e) => setJavaPath(e.target.value)}
-                className="flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-200 outline-none focus:border-emerald-500"
-              >
-                {javaRuntimes.length === 0 && <option value="">未自動偵測到 Java，請手動指定</option>}
-                {javaRuntimes.map((j) => (
-                  <option key={j.path} value={j.path}>
-                    Java {j.majorVersion} ({j.version}){j.vendor ? ` - ${j.vendor}` : ''} — {j.path}
-                  </option>
-                ))}
-                {javaPath && !javaRuntimes.some((j) => j.path === javaPath) && (
-                  <option value={javaPath}>自訂：{javaPath}</option>
-                )}
-              </select>
-              <button
-                type="button"
-                onClick={() => void handleBrowseJava()}
-                className="cursor-pointer rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-700"
-              >
-                指定 java.exe
-              </button>
+          {/* Java & Memory (Java editions only) */}
+          {isBedrockMode ? (
+            <div className="rounded-xl border border-teal-500/30 bg-teal-500/10 p-4 text-xs text-teal-200">
+              基岩版伺服器（Bedrock Dedicated Server）為原生執行檔，由作業系統自動管理記憶體，<strong>無需安裝 Java 或設定 JVM 參數</strong>，預設使用 UDP 埠號 <code>19132</code>。
             </div>
-          </div>
+          ) : (
+            <>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-zinc-300">Java 執行環境</label>
+                <div className="flex gap-2">
+                  <select
+                    value={javaPath}
+                    onChange={(e) => setJavaPath(e.target.value)}
+                    className="flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-200 outline-none focus:border-emerald-500"
+                  >
+                    {javaRuntimes.length === 0 && <option value="">未自動偵測到 Java，請手動指定</option>}
+                    {javaRuntimes.map((j) => (
+                      <option key={j.path} value={j.path}>
+                        Java {j.majorVersion} ({j.version}){j.vendor ? ` - ${j.vendor}` : ''} — {j.path}
+                      </option>
+                    ))}
+                    {javaPath && !javaRuntimes.some((j) => j.path === javaPath) && (
+                      <option value={javaPath}>自訂：{javaPath}</option>
+                    )}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => void handleBrowseJava()}
+                    className="cursor-pointer rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-700"
+                  >
+                    指定 java.exe
+                  </button>
+                </div>
+              </div>
 
-          {/* Memory */}
-          <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
-            <div className="mb-2 flex items-center justify-between text-xs">
-              <span className="font-medium text-zinc-300">最大記憶體分配 (-Xmx)</span>
-              <span className="font-mono font-semibold text-emerald-400">
-                {(maxMemoryMb / 1024).toFixed(1)} GB ({maxMemoryMb} MB)
-              </span>
-            </div>
-            <input
-              type="range"
-              min={1024}
-              max={maxSelectableMem}
-              step={512}
-              value={maxMemoryMb}
-              onChange={(e) => {
-                const val = Number(e.target.value)
-                setMaxMemoryMb(val)
-                setMinMemoryMb(Math.min(val, Math.max(1024, Math.floor(val / 2))))
-              }}
-              className="w-full accent-emerald-500"
-            />
-            <div className="mt-3 flex flex-wrap gap-5 text-xs text-zinc-300">
-              <label className="flex cursor-pointer items-center gap-2">
+              <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
+                <div className="mb-2 flex items-center justify-between text-xs">
+                  <span className="font-medium text-zinc-300">最大記憶體分配 (-Xmx)</span>
+                  <span className="font-mono font-semibold text-emerald-400">
+                    {(maxMemoryMb / 1024).toFixed(1)} GB ({maxMemoryMb} MB)
+                  </span>
+                </div>
                 <input
-                  type="checkbox"
-                  checked={useAikarFlags}
-                  onChange={(e) => setUseAikarFlags(e.target.checked)}
-                  className="rounded accent-emerald-500"
+                  type="range"
+                  min={1024}
+                  max={maxSelectableMem}
+                  step={512}
+                  value={maxMemoryMb}
+                  onChange={(e) => {
+                    const val = Number(e.target.value)
+                    setMaxMemoryMb(val)
+                    setMinMemoryMb(Math.min(val, Math.max(1024, Math.floor(val / 2))))
+                  }}
+                  className="w-full accent-emerald-500"
                 />
-                啟用 Aikar&apos;s Flags（G1GC 最佳化參數）
-              </label>
-              <label className="flex cursor-pointer items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={autoAcceptEula}
-                  onChange={(e) => setAutoAcceptEula(e.target.checked)}
-                  className="rounded accent-emerald-500"
-                />
-                自動同意 Minecraft EULA
-              </label>
-            </div>
-          </div>
+                <div className="mt-3 flex flex-wrap gap-5 text-xs text-zinc-300">
+                  <label className="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={useAikarFlags}
+                      onChange={(e) => setUseAikarFlags(e.target.checked)}
+                      className="rounded accent-emerald-500"
+                    />
+                    啟用 Aikar&apos;s Flags（G1GC 最佳化參數）
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={autoAcceptEula}
+                      onChange={(e) => setAutoAcceptEula(e.target.checked)}
+                      className="rounded accent-emerald-500"
+                    />
+                    自動同意 Minecraft EULA
+                  </label>
+                </div>
+              </div>
+            </>
+          )}
 
           {/* Progress bar */}
           {progress && submitting && (

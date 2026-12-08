@@ -1,4 +1,5 @@
 import net from 'net'
+import dgram from 'dgram'
 import os from 'os'
 import { execFile } from 'child_process'
 import type { InstanceMetrics } from '@shared/types'
@@ -145,6 +146,64 @@ export function pingMinecraftServer(host: string, port: number, timeoutMs = 2000
   })
 }
 
+const RAKNET_MAGIC = Buffer.from('00ffff00fefefefefdfdfdfd12345678', 'hex')
+
+/**
+ * 標準基岩版 RakNet Unconnected Ping (UDP) 狀態查詢
+ */
+export function pingBedrockServer(host: string, port: number, timeoutMs = 2000): Promise<SlpResult | null> {
+  return new Promise((resolve) => {
+    const startAt = Date.now()
+    const socket = dgram.createSocket('udp4')
+    let settled = false
+
+    const finish = (result: SlpResult | null): void => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      try {
+        socket.close()
+      } catch {
+        // ignore close error
+      }
+      resolve(result)
+    }
+
+    const timer = setTimeout(() => finish(null), timeoutMs)
+    socket.on('error', () => finish(null))
+
+    socket.on('message', (msg: Buffer) => {
+      // Unconnected Pong (0x1c): 1B id + 8B time + 8B serverGuid + 16B magic + 2B strLen + UTF-8 payload
+      if (msg.length < 35 || msg[0] !== 0x1c) return
+      const strLen = msg.readUInt16BE(33)
+      const payload = msg.subarray(35, 35 + strLen).toString('utf-8')
+      const parts = payload.split(';')
+      if (parts.length < 6 || parts[0] !== 'MCPE') {
+        finish(null)
+        return
+      }
+      finish({
+        motd: parts[1] || undefined,
+        versionName: parts[3] || undefined,
+        playersOnline: Number(parts[4]) || 0,
+        playersMax: Number(parts[5]) || 0,
+        playerSample: [],
+        latencyMs: Date.now() - startAt
+      })
+    })
+
+    const pingBuf = Buffer.alloc(33)
+    pingBuf[0] = 0x01 // Unconnected Ping
+    pingBuf.writeBigInt64BE(BigInt(Date.now()), 1)
+    RAKNET_MAGIC.copy(pingBuf, 9)
+    pingBuf.writeBigInt64BE(BigInt(123456789), 25)
+
+    socket.send(pingBuf, port, host, (err) => {
+      if (err) finish(null)
+    })
+  })
+}
+
 interface CpuSample {
   cpuSeconds: number
   timestamp: number
@@ -200,10 +259,15 @@ export class StatusMonitor {
     })
   }
 
-  async collectMetrics(instanceId: string, pid: number | undefined, port: number): Promise<InstanceMetrics> {
+  async collectMetrics(
+    instanceId: string,
+    pid: number | undefined,
+    port: number,
+    isBedrock = false
+  ): Promise<InstanceMetrics> {
     const [procStats, slp] = await Promise.all([
       pid ? this.queryProcessStats(pid) : Promise.resolve({ cpuPercent: 0, memoryMb: 0 }),
-      pingMinecraftServer('127.0.0.1', port)
+      isBedrock ? pingBedrockServer('127.0.0.1', port) : pingMinecraftServer('127.0.0.1', port)
     ])
 
     return {

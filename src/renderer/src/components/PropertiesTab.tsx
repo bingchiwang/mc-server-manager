@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Save, Search, RefreshCw, Info } from 'lucide-react'
-import { SERVER_PROPERTY_SCHEMAS } from '@shared/constants'
+import { BEDROCK_PROPERTY_SCHEMAS, SERVER_PROPERTY_SCHEMAS } from '@shared/constants'
 import type { ServerInstance, ServerPropertySchema } from '@shared/types'
 import { useAppStore } from '../store/useAppStore'
 
@@ -39,11 +39,16 @@ export function PropertiesTab({ instance }: { instance: ServerInstance }) {
     void loadProperties()
   }, [instance.id])
 
-  const schemaKeySet = useMemo(() => new Set(SERVER_PROPERTY_SCHEMAS.map((s) => s.key)), [])
+  const activeSchemas = useMemo(
+    () => (instance.coreType === 'bedrock' ? BEDROCK_PROPERTY_SCHEMAS : SERVER_PROPERTY_SCHEMAS),
+    [instance.coreType]
+  )
+
+  const schemaKeySet = useMemo(() => new Set(activeSchemas.map((s) => s.key)), [activeSchemas])
 
   const filteredSchemas = useMemo(() => {
     const q = search.trim().toLowerCase()
-    return SERVER_PROPERTY_SCHEMAS.filter((item) => {
+    return activeSchemas.filter((item) => {
       if (category !== 'all' && item.category !== category) return false
       if (!q) return true
       return (
@@ -52,7 +57,7 @@ export function PropertiesTab({ instance }: { instance: ServerInstance }) {
         item.description.toLowerCase().includes(q)
       )
     })
-  }, [category, search])
+  }, [activeSchemas, category, search])
 
   const extraEntries = useMemo(() => {
     const q = search.trim().toLowerCase()

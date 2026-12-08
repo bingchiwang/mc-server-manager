@@ -1,6 +1,6 @@
-export type ServerCoreType = 'vanilla' | 'paper' | 'fabric' | 'forge' | 'neoforge' | 'custom'
+export type ServerCoreType = 'vanilla' | 'paper' | 'fabric' | 'forge' | 'neoforge' | 'bedrock' | 'custom'
 
-export type ServerLaunchMode = 'jar' | 'args-file'
+export type ServerLaunchMode = 'jar' | 'args-file' | 'executable'
 
 export type ServerStatus = 'stopped' | 'starting' | 'running' | 'stopping' | 'crashed'
 

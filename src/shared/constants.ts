@@ -230,3 +230,158 @@ export const SERVER_PROPERTY_SCHEMAS: ServerPropertySchema[] = [
     defaultValue: '60000'
   }
 ]
+
+export const BEDROCK_PROPERTY_SCHEMAS: ServerPropertySchema[] = [
+  {
+    key: 'server-name',
+    label: '伺服器名稱',
+    description: '顯示在基岩版多人遊戲列表中的伺服器標題',
+    type: 'text',
+    category: 'basic',
+    defaultValue: 'Dedicated Server'
+  },
+  {
+    key: 'max-players',
+    label: '最大玩家數',
+    description: '同時可上線的玩家人數上限',
+    type: 'number',
+    category: 'basic',
+    defaultValue: '10'
+  },
+  {
+    key: 'online-mode',
+    label: 'Xbox Live 正版驗證',
+    description: '開啟後僅允許登入 Xbox Live 帳號的玩家加入',
+    type: 'boolean',
+    category: 'basic',
+    defaultValue: 'true'
+  },
+  {
+    key: 'allow-list',
+    label: '啟用白名單 (Allowlist)',
+    description: '僅允許 allowlist.json 內的玩家連線進入',
+    type: 'boolean',
+    category: 'basic',
+    defaultValue: 'false'
+  },
+  {
+    key: 'gamemode',
+    label: '預設遊戲模式',
+    description: '新玩家加入時的預設遊玩模式',
+    type: 'select',
+    category: 'gameplay',
+    options: [
+      { value: 'survival', label: '生存 (Survival)' },
+      { value: 'creative', label: '創造 (Creative)' },
+      { value: 'adventure', label: '冒險 (Adventure)' }
+    ],
+    defaultValue: 'survival'
+  },
+  {
+    key: 'force-gamemode',
+    label: '強制套用預設遊戲模式',
+    description: '玩家每次登入時是否強制切換回預設遊戲模式',
+    type: 'boolean',
+    category: 'gameplay',
+    defaultValue: 'false'
+  },
+  {
+    key: 'difficulty',
+    label: '遊戲難度',
+    description: '決定怪物生成與傷害強度',
+    type: 'select',
+    category: 'gameplay',
+    options: [
+      { value: 'peaceful', label: '和平 (Peaceful)' },
+      { value: 'easy', label: '簡單 (Easy)' },
+      { value: 'normal', label: '普通 (Normal)' },
+      { value: 'hard', label: '困難 (Hard)' }
+    ],
+    defaultValue: 'easy'
+  },
+  {
+    key: 'allow-cheats',
+    label: '允許作弊與指令',
+    description: '開啟後管理員可在遊戲內使用作弊指令',
+    type: 'boolean',
+    category: 'gameplay',
+    defaultValue: 'false'
+  },
+  {
+    key: 'default-player-permission-level',
+    label: '新玩家預設權限',
+    description: '首次加入伺服器的玩家權限等級',
+    type: 'select',
+    category: 'gameplay',
+    options: [
+      { value: 'visitor', label: '訪客 (Visitor)' },
+      { value: 'member', label: '成員 (Member)' },
+      { value: 'operator', label: '管理員 (Operator)' }
+    ],
+    defaultValue: 'member'
+  },
+  {
+    key: 'level-name',
+    label: '世界資料夾名稱',
+    description: '位於 worlds/ 目錄下的世界名稱',
+    type: 'text',
+    category: 'world',
+    defaultValue: 'Bedrock level'
+  },
+  {
+    key: 'level-seed',
+    label: '世界種子碼',
+    description: '留空將隨機生成新世界種子',
+    type: 'text',
+    category: 'world',
+    defaultValue: ''
+  },
+  {
+    key: 'view-distance',
+    label: '可視距離 (Chunks)',
+    description: '玩家端最大可視區塊半徑（基岩版預設 32）',
+    type: 'number',
+    category: 'world',
+    defaultValue: '32'
+  },
+  {
+    key: 'tick-distance',
+    label: '模擬距離 (Chunks)',
+    description: '區塊模擬更新範圍（4–12，預設 4）',
+    type: 'number',
+    category: 'world',
+    defaultValue: '4'
+  },
+  {
+    key: 'texturepack-required',
+    label: '強制要求資源包',
+    description: '要求加入的玩家必須下載並套用伺服器資源包',
+    type: 'boolean',
+    category: 'world',
+    defaultValue: 'false'
+  },
+  {
+    key: 'server-port',
+    label: 'IPv4 連接埠 (UDP)',
+    description: '基岩版預設 UDP 19132',
+    type: 'number',
+    category: 'network',
+    defaultValue: '19132'
+  },
+  {
+    key: 'server-portv6',
+    label: 'IPv6 連接埠 (UDP)',
+    description: '基岩版預設 IPv6 UDP 19133',
+    type: 'number',
+    category: 'network',
+    defaultValue: '19133'
+  },
+  {
+    key: 'player-idle-timeout',
+    label: '閒置踢出時間 (分鐘)',
+    description: '玩家掛機超過此分鐘數自動踢出（0 代表停用）',
+    type: 'number',
+    category: 'network',
+    defaultValue: '30'
+  }
+]

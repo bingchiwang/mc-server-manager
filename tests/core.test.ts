@@ -3,9 +3,9 @@ import { promises as fs } from 'fs'
 import path from 'path'
 import os from 'os'
 import { parseProperties, serializeProperties } from '../src/shared/properties'
-import { buildAikarFlags, getRecommendedJavaMajor } from '../src/shared/constants'
+import { BEDROCK_PROPERTY_SCHEMAS, buildAikarFlags, getRecommendedJavaMajor } from '../src/shared/constants'
 import { InstanceStore, resolveSafeChildPath } from '../src/main/services/instanceStore'
-import { inferMcVersionFromNeoForge } from '../src/main/services/coreDownloader'
+import { extractBedrockVersionFromUrl, inferMcVersionFromNeoForge } from '../src/main/services/coreDownloader'
 import { buildOfflineUuid } from '../src/main/services/playerService'
 import {
   createInstanceFolder,
@@ -69,6 +69,16 @@ describe('JVM、Java 與核心版本推算工具', () => {
     const uuid = buildOfflineUuid('Steve')
     expect(uuid).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-3[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
     expect(buildOfflineUuid('Steve')).toBe(uuid)
+  })
+
+  it('正確從基岩版官方下載網址提取版本號並具備專屬設定欄位', () => {
+    expect(
+      extractBedrockVersionFromUrl(
+        'https://www.minecraft.net/bedrockdedicatedserver/bin-win/bedrock-server-1.26.66.1.zip'
+      )
+    ).toBe('1.26.66.1')
+    expect(BEDROCK_PROPERTY_SCHEMAS.some((s) => s.key === 'allow-list')).toBe(true)
+    expect(BEDROCK_PROPERTY_SCHEMAS.some((s) => s.key === 'server-portv6')).toBe(true)
   })
 })
 

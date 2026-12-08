@@ -104,6 +104,20 @@ export function registerIpcHandlers(services: AppServices): void {
 
   ipcMain.handle('instances:create', async (_event, input: CreateInstanceInput) => {
     const created = await instanceStore.create(input)
+    // 若基岩版建立時指定了非預設埠號，立即寫入 server.properties
+    if (created.coreType === 'bedrock' && created.port !== 19132) {
+      const propsPath = resolveSafeChildPath(created.directory, 'server.properties')
+      try {
+        const raw = await fs.readFile(propsPath, 'utf-8')
+        await fs.writeFile(
+          propsPath,
+          serializeProperties(raw, { 'server-port': String(created.port) }),
+          'utf-8'
+        )
+      } catch {
+        // ignore if server.properties doesn't exist yet
+      }
+    }
     backupService.syncSchedule(created, () => instanceStore.getById(created.id))
     return created
   })
@@ -127,7 +141,11 @@ export function registerIpcHandlers(services: AppServices): void {
     try {
       const entries = await fs.readdir(directory, { withFileTypes: true })
       return entries
-        .filter((e) => e.isFile() && e.name.toLowerCase().endsWith('.jar'))
+        .filter((e) => {
+          if (!e.isFile()) return false
+          const lower = e.name.toLowerCase()
+          return lower.endsWith('.jar') || lower === 'bedrock_server.exe' || lower === 'bedrock_server'
+        })
         .map((e) => e.name)
     } catch {
       return []

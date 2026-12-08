@@ -56,7 +56,8 @@ export class BackupService {
   }
 
   private async resolveWorldDirs(instance: ServerInstance): Promise<string[]> {
-    let levelName = 'world'
+    const isBedrock = instance.coreType === 'bedrock'
+    let levelName = isBedrock ? 'Bedrock level' : 'world'
     try {
       const propsRaw = await fs.readFile(path.join(instance.directory, 'server.properties'), 'utf-8')
       const props = parseProperties(propsRaw)
@@ -64,7 +65,24 @@ export class BackupService {
         levelName = props['level-name']
       }
     } catch {
-      // fallback to default world
+      // fallback to default world name
+    }
+
+    if (isBedrock) {
+      const specificWorld = path.join('worlds', levelName)
+      try {
+        const stat = await fs.stat(resolveSafeChildPath(instance.directory, specificWorld))
+        if (stat.isDirectory()) return [specificWorld.replace(/\\/g, '/')]
+      } catch {
+        // fallback to entire worlds folder if present
+      }
+      try {
+        const stat = await fs.stat(resolveSafeChildPath(instance.directory, 'worlds'))
+        if (stat.isDirectory()) return ['worlds']
+      } catch {
+        return []
+      }
+      return []
     }
 
     const candidates = [levelName, `${levelName}_nether`, `${levelName}_the_end`]
@@ -110,17 +128,30 @@ export class BackupService {
 
     const status = this.processManager.getStatus(instance.id).status
     const isRunning = status === 'running'
+    const isBedrock = instance.coreType === 'bedrock'
 
     if (isRunning) {
       try {
-        this.processManager.sendCommand(instance.id, 'save-off')
-        const savedPromise = this.processManager.waitForLogMatch(
-          instance.id,
-          /Saved the game|Saved the world/i,
-          10000
-        )
-        this.processManager.sendCommand(instance.id, 'save-all flush')
-        await savedPromise
+        if (isBedrock) {
+          this.processManager.sendCommand(instance.id, 'save hold')
+          await new Promise((r) => setTimeout(r, 500))
+          const readyPromise = this.processManager.waitForLogMatch(
+            instance.id,
+            /Data saved\. Files are now ready to be copied\./i,
+            8000
+          )
+          this.processManager.sendCommand(instance.id, 'save query')
+          await readyPromise
+        } else {
+          this.processManager.sendCommand(instance.id, 'save-off')
+          const savedPromise = this.processManager.waitForLogMatch(
+            instance.id,
+            /Saved the game|Saved the world/i,
+            10000
+          )
+          this.processManager.sendCommand(instance.id, 'save-all flush')
+          await savedPromise
+        }
       } catch {
         // proceed even if command wait fails
       }
@@ -136,10 +167,10 @@ export class BackupService {
         archive.pipe(output)
 
         for (const dirName of worldDirs) {
-          archive.directory(path.join(instance.directory, dirName), dirName)
+          archive.directory(resolveSafeChildPath(instance.directory, dirName), dirName)
         }
 
-        // 一併保存 server.properties 方便災難復原
+        // 一併保存 server.properties（存在時）
         const propsPath = path.join(instance.directory, 'server.properties')
         archive.file(propsPath, { name: 'server.properties' })
 
@@ -148,7 +179,7 @@ export class BackupService {
     } finally {
       if (isRunning) {
         try {
-          this.processManager.sendCommand(instance.id, 'save-on')
+          this.processManager.sendCommand(instance.id, isBedrock ? 'save resume' : 'save-on')
         } catch {
           // ignore
         }
