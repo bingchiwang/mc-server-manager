@@ -49,7 +49,7 @@ async function fetchPublicIpEndpoint(url: string, timeoutMs = 3500): Promise<str
   try {
     const res = await fetch(url, {
       signal: controller.signal,
-      headers: { 'User-Agent': 'mc-server-manager/0.1.1' }
+      headers: { 'User-Agent': 'mc-server-manager/0.2.0' }
     })
     if (!res.ok) return null
     const text = (await res.text()).trim()

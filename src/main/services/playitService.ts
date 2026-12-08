@@ -7,7 +7,7 @@ import { pipeline } from 'stream/promises'
 import { Readable } from 'stream'
 import type { PlayitState, PlayitStatus, PlayitTunnelInfo } from '@shared/types'
 
-const USER_AGENT = 'mc-server-manager/0.1.1 (https://github.com/bingchiwang/mc-server-manager)'
+const USER_AGENT = 'mc-server-manager/0.2.0 (https://github.com/bingchiwang/mc-server-manager)'
 const MAX_PLAYIT_LOGS = 200
 
 // 清除終端機 ANSI 控制碼
