@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type {
   AddonItem,
   BackupEntry,
+  BedrockUpdateStatus,
   ConsoleLogEntry,
   CoreInstallResult,
   CoreVersionOption,
@@ -12,6 +13,7 @@ import type {
   JavaRuntime,
   ModrinthSearchHit,
   ModrinthVersionFile,
+  NetworkAddressInfo,
   PlayersState,
   RuntimeStatusEvent,
   ServerCoreType,
@@ -35,7 +37,9 @@ const mcApi = {
     selectFiles: (filters?: { name: string; extensions: string[] }[]): Promise<string[]> =>
       ipcRenderer.invoke('system:selectFiles', filters),
     selectJavaExe: (): Promise<JavaRuntime | null> => ipcRenderer.invoke('system:selectJavaExe'),
-    openFolder: (folderPath: string): Promise<void> => ipcRenderer.invoke('system:openFolder', folderPath)
+    openFolder: (folderPath: string): Promise<void> => ipcRenderer.invoke('system:openFolder', folderPath),
+    getNetworkInfo: (forceRefresh?: boolean): Promise<NetworkAddressInfo> =>
+      ipcRenderer.invoke('system:networkInfo', forceRefresh)
   },
 
   java: {
@@ -94,6 +98,12 @@ const mcApi = {
       ipcRenderer.on('cores:downloadProgress', handler)
       return () => ipcRenderer.removeListener('cores:downloadProgress', handler)
     }
+  },
+
+  bedrock: {
+    checkUpdate: (instanceId: string): Promise<BedrockUpdateStatus> =>
+      ipcRenderer.invoke('bedrock:checkUpdate', instanceId),
+    update: (instanceId: string): Promise<ServerInstance> => ipcRenderer.invoke('bedrock:update', instanceId)
   },
 
   properties: {

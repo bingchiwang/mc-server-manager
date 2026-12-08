@@ -32,6 +32,7 @@ export function CreateInstanceModal() {
   const [port, setPort] = useState(25565)
   const [useAikarFlags, setUseAikarFlags] = useState(true)
   const [autoAcceptEula, setAutoAcceptEula] = useState(true)
+  const [autoUpdateBedrock, setAutoUpdateBedrock] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [progress, setProgress] = useState<DownloadProgressEvent | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
@@ -212,7 +213,8 @@ export function CreateInstanceModal() {
         maxMemoryMb,
         useAikarFlags: isBedrockSelected ? false : useAikarFlags,
         port,
-        autoAcceptEula: isBedrockSelected ? false : autoAcceptEula
+        autoAcceptEula: isBedrockSelected ? false : autoAcceptEula,
+        autoUpdateBedrock: isBedrockSelected ? autoUpdateBedrock : false
       })
 
       await refreshInstances()
@@ -424,8 +426,19 @@ export function CreateInstanceModal() {
 
           {/* Java & Memory (Java editions only) */}
           {isBedrockMode ? (
-            <div className="rounded-xl border border-teal-500/30 bg-teal-500/10 p-4 text-xs text-teal-200">
-              基岩版伺服器（Bedrock Dedicated Server）為原生執行檔，由作業系統自動管理記憶體，<strong>無需安裝 Java 或設定 JVM 參數</strong>，預設使用 UDP 埠號 <code>19132</code>。
+            <div className="space-y-2.5 rounded-xl border border-teal-500/30 bg-teal-500/10 p-4 text-xs text-teal-200">
+              <p>
+                基岩版伺服器（Bedrock Dedicated Server）為原生執行檔，由作業系統自動管理記憶體，<strong>無需安裝 Java 或設定 JVM 參數</strong>，預設使用 UDP 埠號 <code>19132</code>。
+              </p>
+              <label className="flex cursor-pointer items-center gap-2 font-medium text-teal-100">
+                <input
+                  type="checkbox"
+                  checked={autoUpdateBedrock}
+                  onChange={(e) => setAutoUpdateBedrock(e.target.checked)}
+                  className="rounded accent-teal-500"
+                />
+                伺服器維持最新版（每次啟動前自動檢查並無損更新，保留存檔與設定）
+              </label>
             </div>
           ) : (
             <>

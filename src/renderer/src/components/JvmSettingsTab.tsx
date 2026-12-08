@@ -15,6 +15,7 @@ export function JvmSettingsTab({ instance }: { instance: ServerInstance }) {
   const [minMemoryMb, setMinMemoryMb] = useState(instance.minMemoryMb)
   const [maxMemoryMb, setMaxMemoryMb] = useState(instance.maxMemoryMb)
   const [useAikarFlags, setUseAikarFlags] = useState(instance.useAikarFlags)
+  const [autoUpdateBedrock, setAutoUpdateBedrock] = useState(Boolean(instance.autoUpdateBedrock))
   const [customJvmArgsText, setCustomJvmArgsText] = useState(instance.customJvmArgs.join(' '))
   const [saving, setSaving] = useState(false)
 
@@ -25,6 +26,7 @@ export function JvmSettingsTab({ instance }: { instance: ServerInstance }) {
     setMinMemoryMb(instance.minMemoryMb)
     setMaxMemoryMb(instance.maxMemoryMb)
     setUseAikarFlags(instance.useAikarFlags)
+    setAutoUpdateBedrock(Boolean(instance.autoUpdateBedrock))
     setCustomJvmArgsText(instance.customJvmArgs.join(' '))
 
     window.mcApi.instances.scanJars(instance.directory).then(setAvailableJars).catch(() => setAvailableJars([]))
@@ -50,6 +52,7 @@ export function JvmSettingsTab({ instance }: { instance: ServerInstance }) {
         minMemoryMb,
         maxMemoryMb,
         useAikarFlags,
+        autoUpdateBedrock: instance.coreType === 'bedrock' ? autoUpdateBedrock : false,
         customJvmArgs: customJvmArgsText
           .split(/\s+/)
           .map((s) => s.trim())
@@ -128,8 +131,19 @@ export function JvmSettingsTab({ instance }: { instance: ServerInstance }) {
         </div>
 
         {isBedrock ? (
-          <div className="rounded-xl border border-teal-500/30 bg-teal-500/10 p-4 text-xs text-teal-200">
-            此實例為基岩版原生伺服器執行檔（<code>{jarFile}</code>），無需配置 Java 路徑或 JVM 記憶體參數。
+          <div className="space-y-3 rounded-xl border border-teal-500/30 bg-teal-500/10 p-4 text-xs text-teal-200">
+            <p>
+              此實例為基岩版原生伺服器執行檔（<code>{jarFile}</code>），無需配置 Java 路徑或 JVM 記憶體參數。
+            </p>
+            <label className="flex cursor-pointer items-center gap-2 font-medium text-teal-100">
+              <input
+                type="checkbox"
+                checked={autoUpdateBedrock}
+                onChange={(e) => setAutoUpdateBedrock(e.target.checked)}
+                className="rounded accent-teal-500"
+              />
+              開服前自動檢查並維持官方最新版（自動保留世界與設定檔）
+            </label>
           </div>
         ) : (
           <>

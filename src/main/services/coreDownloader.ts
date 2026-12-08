@@ -5,10 +5,12 @@ import { pipeline } from 'stream/promises'
 import { Readable } from 'stream'
 import AdmZip from 'adm-zip'
 import type {
+  BedrockUpdateStatus,
   CoreInstallResult,
   CoreVersionOption,
   DownloadProgressEvent,
-  ServerCoreType
+  ServerCoreType,
+  ServerInstance
 } from '@shared/types'
 
 const USER_AGENT = 'mc-server-manager/0.1.1 (https://github.com/bingchiwang/mc-server-manager)'
@@ -630,5 +632,43 @@ export async function downloadServerCore(
       message
     })
     throw err
+  }
+}
+
+export async function checkBedrockUpdate(instance: ServerInstance): Promise<BedrockUpdateStatus> {
+  const isPreview = instance.mcVersion.toLowerCase().includes('preview')
+  const versions = await listCoreVersions('bedrock')
+  const matched =
+    versions.find((v) => (isPreview ? v.type === 'snapshot' : v.type === 'release')) ?? versions[0]
+  if (!matched) {
+    throw new Error('無法取得基岩版官方最新版本資訊')
+  }
+
+  return {
+    currentVersion: instance.mcVersion,
+    latestVersion: matched.version,
+    updateAvailable: instance.mcVersion.trim() !== matched.version.trim(),
+    channel: isPreview ? 'preview' : 'release'
+  }
+}
+
+export async function updateBedrockInstance(
+  instance: ServerInstance,
+  targetVersion: string,
+  onProgress?: (event: DownloadProgressEvent) => void
+): Promise<{ version: string; jarFile: string }> {
+  const taskId = `bedrock-update-${instance.id}-${Date.now()}`
+  const result = await downloadServerCore(
+    {
+      taskId,
+      coreType: 'bedrock',
+      mcVersion: targetVersion,
+      targetDir: instance.directory
+    },
+    onProgress
+  )
+  return {
+    version: targetVersion,
+    jarFile: result.jarFile
   }
 }

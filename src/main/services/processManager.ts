@@ -62,6 +62,10 @@ export class ProcessManager extends EventEmitter {
     this.logs.set(instanceId, [])
   }
 
+  appendSystemLog(instanceId: string, message: string): void {
+    this.appendLog(instanceId, 'system', message)
+  }
+
   private appendLog(instanceId: string, stream: ConsoleLogEntry['stream'], text: string): void {
     const entry: ConsoleLogEntry = {
       id: this.logSeq++,

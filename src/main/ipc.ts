@@ -12,10 +12,16 @@ import type {
 import { InstanceStore, resolveSafeChildPath } from './services/instanceStore'
 import { detectJavaRuntimes, inspectJavaBinary } from './services/javaDetector'
 import { ProcessManager } from './services/processManager'
-import { downloadServerCore, listCoreVersions } from './services/coreDownloader'
+import {
+  checkBedrockUpdate,
+  downloadServerCore,
+  listCoreVersions,
+  updateBedrockInstance
+} from './services/coreDownloader'
 import { BackupService } from './services/backupService'
 import { deleteAddon, installAddonFiles, listAddons, toggleAddon, type AddonKind } from './services/addonManager'
 import { StatusMonitor } from './services/statusMonitor'
+import { getNetworkAddressInfo } from './services/networkService'
 import { getModrinthVersions, installModrinthFile, searchModrinth } from './services/modrinthService'
 import { PlayerService } from './services/playerService'
 import {
@@ -96,6 +102,10 @@ export function registerIpcHandlers(services: AppServices): void {
     await shell.openPath(folderPath)
   })
 
+  ipcMain.handle('system:networkInfo', async (_event, forceRefresh?: boolean) => {
+    return getNetworkAddressInfo(Boolean(forceRefresh))
+  })
+
   // Java detection
   ipcMain.handle('java:detect', () => detectJavaRuntimes())
 
@@ -162,8 +172,46 @@ export function registerIpcHandlers(services: AppServices): void {
   })
 
   ipcMain.handle('server:start', async (_event, instanceId: string) => {
-    const instance = instanceStore.getById(instanceId)
+    let instance = instanceStore.getById(instanceId)
     if (!instance) throw new Error('找不到伺服器實例')
+
+    // 基岩版啟用「維持最新版」時，開服前先自動檢查並無損更新核心
+    if (instance.coreType === 'bedrock' && instance.autoUpdateBedrock) {
+      processManager.appendSystemLog(instanceId, '[系統] 正在檢查基岩版官方最新版本...')
+      try {
+        const updateInfo = await checkBedrockUpdate(instance)
+        if (updateInfo.updateAvailable) {
+          processManager.appendSystemLog(
+            instanceId,
+            `[系統] 偵測到基岩版新版本 ${updateInfo.latestVersion}（目前 ${updateInfo.currentVersion}），正在自動更新並保留存檔與設定...`
+          )
+          const updated = await updateBedrockInstance(instance, updateInfo.latestVersion, (progress) => {
+            broadcastToWindows('cores:downloadProgress', progress)
+          })
+          instance = await instanceStore.update({
+            id: instance.id,
+            mcVersion: updated.version,
+            jarFile: updated.jarFile,
+            launchMode: 'executable'
+          })
+          processManager.appendSystemLog(
+            instanceId,
+            `[系統] 基岩版已自動更新至 ${updated.version}，繼續啟動伺服器。`
+          )
+        } else {
+          processManager.appendSystemLog(
+            instanceId,
+            `[系統] 基岩版目前為官方最新版（${updateInfo.latestVersion}）。`
+          )
+        }
+      } catch (err) {
+        processManager.appendSystemLog(
+          instanceId,
+          `[系統警告] 自動檢查更新失敗，將以本機既有版本啟動：${err instanceof Error ? err.message : String(err)}`
+        )
+      }
+    }
+
     await processManager.start(instance)
     await instanceStore.markStarted(instanceId)
   })
@@ -202,6 +250,36 @@ export function registerIpcHandlers(services: AppServices): void {
       })
     }
   )
+
+  // Bedrock auto-update & manual update
+  ipcMain.handle('bedrock:checkUpdate', async (_event, instanceId: string) => {
+    const instance = instanceStore.getById(instanceId)
+    if (!instance) throw new Error('找不到伺服器實例')
+    if (instance.coreType !== 'bedrock') throw new Error('此功能僅適用於基岩版伺服器')
+    return checkBedrockUpdate(instance)
+  })
+
+  ipcMain.handle('bedrock:update', async (_event, instanceId: string) => {
+    const instance = instanceStore.getById(instanceId)
+    if (!instance) throw new Error('找不到伺服器實例')
+    if (instance.coreType !== 'bedrock') throw new Error('此功能僅適用於基岩版伺服器')
+
+    const status = processManager.getStatus(instanceId).status
+    if (status !== 'stopped' && status !== 'crashed') {
+      throw new Error('請先停止伺服器再執行版本更新')
+    }
+
+    const updateInfo = await checkBedrockUpdate(instance)
+    const result = await updateBedrockInstance(instance, updateInfo.latestVersion, (progress) => {
+      broadcastToWindows('cores:downloadProgress', progress)
+    })
+    return instanceStore.update({
+      id: instance.id,
+      mcVersion: result.version,
+      jarFile: result.jarFile,
+      launchMode: 'executable'
+    })
+  })
 
   // server.properties
   ipcMain.handle('properties:read', async (_event, instanceId: string) => {

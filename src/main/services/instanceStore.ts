@@ -64,8 +64,9 @@ export class InstanceStore {
       maxMemoryMb: Math.max(512, Math.round(input.maxMemoryMb)),
       useAikarFlags: Boolean(input.useAikarFlags),
       customJvmArgs: input.customJvmArgs ?? [],
-      port: input.port ?? 25565,
+      port: input.port ?? (input.coreType === 'bedrock' ? 19132 : 25565),
       autoAcceptEula: input.autoAcceptEula ?? true,
+      autoUpdateBedrock: input.coreType === 'bedrock' ? (input.autoUpdateBedrock ?? true) : false,
       backupSchedule: {
         enabled: false,
         intervalMinutes: 60,
@@ -96,12 +97,15 @@ export class InstanceStore {
       jarFile: input.jarFile !== undefined ? input.jarFile.trim() : current.jarFile,
       launchMode: input.launchMode !== undefined ? input.launchMode : current.launchMode,
       argsFile: input.argsFile !== undefined ? input.argsFile.trim() || undefined : current.argsFile,
+      mcVersion: input.mcVersion !== undefined ? input.mcVersion.trim() : current.mcVersion,
       javaPath: input.javaPath !== undefined ? input.javaPath.trim() : current.javaPath,
       minMemoryMb: input.minMemoryMb !== undefined ? Math.max(512, Math.round(input.minMemoryMb)) : current.minMemoryMb,
       maxMemoryMb: input.maxMemoryMb !== undefined ? Math.max(512, Math.round(input.maxMemoryMb)) : current.maxMemoryMb,
       useAikarFlags: input.useAikarFlags !== undefined ? input.useAikarFlags : current.useAikarFlags,
       customJvmArgs: input.customJvmArgs !== undefined ? input.customJvmArgs : current.customJvmArgs,
       port: input.port !== undefined ? input.port : current.port,
+      autoUpdateBedrock:
+        input.autoUpdateBedrock !== undefined ? input.autoUpdateBedrock : current.autoUpdateBedrock,
       backupSchedule: input.backupSchedule !== undefined ? input.backupSchedule : current.backupSchedule
     }
 

@@ -46,6 +46,7 @@ export default function App() {
     statuses,
     toasts,
     init,
+    refreshInstances,
     setActiveTab,
     setCreateModalOpen,
     pushLog,
@@ -74,8 +75,9 @@ export default function App() {
   const handleStart = async () => {
     if (!selectedInstance) return
     try {
-      await window.mcApi.server.start(selectedInstance.id)
       setActiveTab('console')
+      await window.mcApi.server.start(selectedInstance.id)
+      await refreshInstances()
     } catch (err) {
       notify('error', err instanceof Error ? err.message : String(err))
     }

@@ -33,6 +33,7 @@ export interface ServerInstance {
   customJvmArgs: string[]
   port: number
   autoAcceptEula: boolean
+  autoUpdateBedrock?: boolean
   backupSchedule: BackupSchedule
   createdAt: string
   lastStartedAt?: string
@@ -53,6 +54,7 @@ export interface CreateInstanceInput {
   customJvmArgs?: string[]
   port?: number
   autoAcceptEula?: boolean
+  autoUpdateBedrock?: boolean
 }
 
 export interface UpdateInstanceInput {
@@ -61,13 +63,28 @@ export interface UpdateInstanceInput {
   jarFile?: string
   launchMode?: ServerLaunchMode
   argsFile?: string
+  mcVersion?: string
   javaPath?: string
   minMemoryMb?: number
   maxMemoryMb?: number
   useAikarFlags?: boolean
   customJvmArgs?: string[]
   port?: number
+  autoUpdateBedrock?: boolean
   backupSchedule?: BackupSchedule
+}
+
+export interface NetworkAddressInfo {
+  lanAddresses: { name: string; address: string }[]
+  publicIp: string | null
+  fetchedAt: number
+}
+
+export interface BedrockUpdateStatus {
+  currentVersion: string
+  latestVersion: string
+  updateAvailable: boolean
+  channel: 'release' | 'preview'
 }
 
 export interface ConsoleLogEntry {

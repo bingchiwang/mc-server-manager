@@ -7,6 +7,7 @@ import { BEDROCK_PROPERTY_SCHEMAS, buildAikarFlags, getRecommendedJavaMajor } fr
 import { InstanceStore, resolveSafeChildPath } from '../src/main/services/instanceStore'
 import { extractBedrockVersionFromUrl, inferMcVersionFromNeoForge } from '../src/main/services/coreDownloader'
 import { buildOfflineUuid } from '../src/main/services/playerService'
+import { getLocalLanAddresses } from '../src/main/services/networkService'
 import {
   createInstanceFolder,
   deleteInstancePath,
@@ -79,6 +80,14 @@ describe('JVM、Java 與核心版本推算工具', () => {
     ).toBe('1.26.66.1')
     expect(BEDROCK_PROPERTY_SCHEMAS.some((s) => s.key === 'allow-list')).toBe(true)
     expect(BEDROCK_PROPERTY_SCHEMAS.some((s) => s.key === 'server-portv6')).toBe(true)
+  })
+
+  it('區網 IP 偵測能安全回傳 IPv4 陣列格式', () => {
+    const lans = getLocalLanAddresses()
+    expect(Array.isArray(lans)).toBe(true)
+    for (const item of lans) {
+      expect(item.address).toMatch(/^\d{1,3}(\.\d{1,3}){3}$/)
+    }
   })
 })
 
