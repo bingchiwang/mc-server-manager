@@ -134,16 +134,18 @@ export function registerIpcHandlers(services: AppServices): void {
 
   ipcMain.handle('instances:create', async (_event, input: CreateInstanceInput) => {
     const created = await instanceStore.create(input)
-    // 若基岩版建立時指定了非預設埠號，立即寫入 server.properties
-    if (created.coreType === 'bedrock' && created.port !== 19132) {
+    // 基岩版新建時預設設為 transport=raknet（相容 playit.gg 與單一 UDP 埠轉發）並同步埠號
+    if (created.coreType === 'bedrock') {
       const propsPath = resolveSafeChildPath(created.directory, 'server.properties')
       try {
         const raw = await fs.readFile(propsPath, 'utf-8')
-        await fs.writeFile(
-          propsPath,
-          serializeProperties(raw, { 'server-port': String(created.port) }),
-          'utf-8'
-        )
+        const updates: Record<string, string> = {
+          transport: 'raknet'
+        }
+        if (created.port !== 19132) {
+          updates['server-port'] = String(created.port)
+        }
+        await fs.writeFile(propsPath, serializeProperties(raw, updates), 'utf-8')
       } catch {
         // ignore if server.properties doesn't exist yet
       }

@@ -1,7 +1,10 @@
 import net from 'net'
 import dgram from 'dgram'
 import os from 'os'
+import path from 'path'
+import { promises as fs } from 'fs'
 import { execFile } from 'child_process'
+import { parseProperties } from '@shared/properties'
 import type { InstanceMetrics } from '@shared/types'
 
 interface SlpResult {
@@ -204,6 +207,29 @@ export function pingBedrockServer(host: string, port: number, timeoutMs = 2000):
   })
 }
 
+/**
+ * 探測 TCP 連接埠回應延遲（用於支援基岩版 1.26+ 預設 transport=nethernet 的 TCP 19132 信令埠）
+ */
+export function probeTcpLatency(host: string, port: number, timeoutMs = 1500): Promise<number | null> {
+  return new Promise((resolve) => {
+    const startAt = Date.now()
+    const socket = net.createConnection({ host, port })
+    let settled = false
+
+    const finish = (ms: number | null): void => {
+      if (settled) return
+      settled = true
+      socket.destroy()
+      resolve(ms)
+    }
+
+    socket.setTimeout(timeoutMs)
+    socket.on('timeout', () => finish(null))
+    socket.on('error', () => finish(null))
+    socket.on('connect', () => finish(Date.now() - startAt))
+  })
+}
+
 interface CpuSample {
   cpuSeconds: number
   timestamp: number
@@ -263,21 +289,64 @@ export class StatusMonitor {
     instanceId: string,
     pid: number | undefined,
     port: number,
-    isBedrock = false
+    options: { isBedrock?: boolean; directory?: string; trackedPlayers?: string[] } = {}
   ): Promise<InstanceMetrics> {
+    const { isBedrock = false, directory, trackedPlayers = [] } = options
+
+    const queryStatus = async (): Promise<SlpResult | null> => {
+      if (!isBedrock) {
+        return pingMinecraftServer('127.0.0.1', port)
+      }
+
+      // 優先走標準 RakNet UDP Ping；若為 1.26+ transport=nethernet 則自動退回 TCP 埠探測 + 讀取 max-players
+      const raknet = await pingBedrockServer('127.0.0.1', port)
+      if (raknet) {
+        return {
+          ...raknet,
+          playerSample: raknet.playerSample.length > 0 ? raknet.playerSample : trackedPlayers
+        }
+      }
+
+      const tcpLatency = await probeTcpLatency('127.0.0.1', port)
+      if (tcpLatency === null) return null
+
+      let playersMax = 10
+      let motd: string | undefined
+      if (directory) {
+        try {
+          const raw = await fs.readFile(path.join(directory, 'server.properties'), 'utf-8')
+          const props = parseProperties(raw)
+          if (props['max-players']) playersMax = Number(props['max-players']) || 10
+          if (props['server-name']) motd = props['server-name']
+        } catch {
+          // ignore
+        }
+      }
+
+      return {
+        playersOnline: trackedPlayers.length,
+        playersMax,
+        playerSample: trackedPlayers,
+        latencyMs: tcpLatency,
+        motd
+      }
+    }
+
     const [procStats, slp] = await Promise.all([
       pid ? this.queryProcessStats(pid) : Promise.resolve({ cpuPercent: 0, memoryMb: 0 }),
-      isBedrock ? pingBedrockServer('127.0.0.1', port) : pingMinecraftServer('127.0.0.1', port)
+      queryStatus()
     ])
+
+    const resolvedPlayers = slp?.playerSample?.length ? slp.playerSample : trackedPlayers
 
     return {
       instanceId,
       timestamp: Date.now(),
       cpuPercent: procStats.cpuPercent,
       memoryMb: procStats.memoryMb,
-      playersOnline: slp?.playersOnline ?? 0,
+      playersOnline: slp ? slp.playersOnline : trackedPlayers.length,
       playersMax: slp?.playersMax ?? 0,
-      playerSample: slp?.playerSample ?? [],
+      playerSample: resolvedPlayers,
       latencyMs: slp?.latencyMs ?? null,
       motd: slp?.motd,
       versionName: slp?.versionName

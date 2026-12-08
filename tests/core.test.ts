@@ -9,6 +9,7 @@ import { extractBedrockVersionFromUrl, inferMcVersionFromNeoForge } from '../src
 import { buildOfflineUuid } from '../src/main/services/playerService'
 import { getLocalLanAddresses } from '../src/main/services/networkService'
 import { parsePlayitLine } from '../src/main/services/playitService'
+import { parsePlayerConnectionEvent } from '../src/main/services/processManager'
 import {
   createInstanceFolder,
   deleteInstancePath,
@@ -104,6 +105,23 @@ describe('JVM、Java 與核心版本推算工具', () => {
     const java = parsePlayitLine('my-world.gl.joinmc.link => 127.0.0.1:25565 (minecraft-java)')
     expect(java.tunnel?.address).toBe('my-world.gl.joinmc.link')
     expect(java.tunnel?.localPort).toBe(25565)
+  })
+
+  it('正確解析基岩版與 Java 版的玩家進出日誌', () => {
+    expect(
+      parsePlayerConnectionEvent('[2026-12-08 22:00:00:000 INFO] Player connected: Alex, xuid: 2535412345')
+    ).toEqual({ type: 'join', name: 'Alex' })
+    expect(
+      parsePlayerConnectionEvent('[2026-12-08 22:05:00:000 INFO] Player disconnected: Alex, xuid: 2535412345')
+    ).toEqual({ type: 'leave', name: 'Alex' })
+    expect(parsePlayerConnectionEvent('[22:00:00 INFO]: Steve joined the game')).toEqual({
+      type: 'join',
+      name: 'Steve'
+    })
+    expect(parsePlayerConnectionEvent('[22:05:00 INFO]: Steve left the game')).toEqual({
+      type: 'leave',
+      name: 'Steve'
+    })
   })
 })
 

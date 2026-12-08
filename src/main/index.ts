@@ -137,12 +137,11 @@ function startMetricsLoop(): void {
       const status = processManager.getStatus(id)
       if (!instance) continue
       try {
-        const metrics = await statusMonitor.collectMetrics(
-          id,
-          status.pid,
-          instance.port,
-          instance.coreType === 'bedrock'
-        )
+        const metrics = await statusMonitor.collectMetrics(id, status.pid, instance.port, {
+          isBedrock: instance.coreType === 'bedrock',
+          directory: instance.directory,
+          trackedPlayers: processManager.getOnlinePlayers(id)
+        })
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send('server:metrics', metrics)
         }

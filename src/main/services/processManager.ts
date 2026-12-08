@@ -13,6 +13,30 @@ interface ManagedProcess {
   status: ServerStatus
   stopRequested: boolean
   startedAt: number
+  onlinePlayers: Set<string>
+}
+
+export function parsePlayerConnectionEvent(line: string): { type: 'join' | 'leave'; name: string } | null {
+  // Bedrock: [2026-12-08 22:00:00:000 INFO] Player connected: Steve, xuid: 25354...
+  const bedrockJoin = line.match(/Player connected:\s*([^,\r\n]+?)(?:,\s*xuid:|$)/i)
+  if (bedrockJoin) {
+    return { type: 'join', name: bedrockJoin[1].trim() }
+  }
+  const bedrockLeave = line.match(/Player disconnected:\s*([^,\r\n]+?)(?:,\s*xuid:|$)/i)
+  if (bedrockLeave) {
+    return { type: 'leave', name: bedrockLeave[1].trim() }
+  }
+
+  // Java: [22:00:00 INFO]: Steve joined the game
+  const javaJoin = line.match(/:\s*([a-zA-Z0-9_]{1,32})\s+joined the game\b/)
+  if (javaJoin) {
+    return { type: 'join', name: javaJoin[1].trim() }
+  }
+  const javaLeave = line.match(/:\s*([a-zA-Z0-9_]{1,32})\s+left the game\b/)
+  if (javaLeave) {
+    return { type: 'leave', name: javaLeave[1].trim() }
+  }
+  return null
 }
 
 export class ProcessManager extends EventEmitter {
@@ -52,6 +76,11 @@ export class ProcessManager extends EventEmitter {
       }
     }
     return ids
+  }
+
+  getOnlinePlayers(instanceId: string): string[] {
+    const item = this.managed.get(instanceId)
+    return item ? Array.from(item.onlinePlayers) : []
   }
 
   getLogs(instanceId: string): ConsoleLogEntry[] {
@@ -211,7 +240,8 @@ export class ProcessManager extends EventEmitter {
       process: child,
       status: 'starting',
       stopRequested: false,
-      startedAt: Date.now()
+      startedAt: Date.now(),
+      onlinePlayers: new Set<string>()
     }
 
     this.managed.set(instance.id, managedItem)
@@ -231,6 +261,12 @@ export class ProcessManager extends EventEmitter {
       ) {
         this.updateStatus(instance.id, 'running')
         this.appendLog(instance.id, 'system', '[系統] 伺服器已啟動完成，可開始連線！')
+      }
+
+      const playerEvt = parsePlayerConnectionEvent(cleaned)
+      if (playerEvt) {
+        if (playerEvt.type === 'join') managedItem.onlinePlayers.add(playerEvt.name)
+        else managedItem.onlinePlayers.delete(playerEvt.name)
       }
     }
 

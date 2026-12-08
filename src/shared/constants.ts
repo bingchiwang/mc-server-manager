@@ -362,11 +362,23 @@ export const BEDROCK_PROPERTY_SCHEMAS: ServerPropertySchema[] = [
   },
   {
     key: 'server-port',
-    label: 'IPv4 連接埠 (UDP)',
-    description: '基岩版預設 UDP 19132',
+    label: 'IPv4 連接埠 (UDP / TCP)',
+    description: '基岩版預設 19132（RakNet 走 UDP、NetherNet 信令走 TCP）',
     type: 'number',
     category: 'network',
     defaultValue: '19132'
+  },
+  {
+    key: 'transport',
+    label: '網路傳輸協議 (Transport)',
+    description: '使用 playit.gg 或傳統單一 UDP 埠轉發請選 raknet；1.26+ 預設為 nethernet',
+    type: 'select',
+    category: 'network',
+    options: [
+      { value: 'raknet', label: 'RakNet (UDP，推薦搭配 playit.gg / 埠轉發)' },
+      { value: 'nethernet', label: 'NetherNet (1.26+ 新版 WebRTC 協議)' }
+    ],
+    defaultValue: 'raknet'
   },
   {
     key: 'server-portv6',
