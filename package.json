@@ -3,7 +3,8 @@
   "version": "0.1.0",
   "description": "本機桌面端 Minecraft 伺服器管理系統",
   "main": "./out/main/index.js",
-  "author": "MC Server Manager",
+  "author": "bingchiwang",
+  "license": "MIT",
   "private": true,
   "scripts": {
     "dev": "electron-vite dev",
