@@ -26,6 +26,7 @@ import type {
   ServerInstance
 } from '@shared/types'
 import { useAppStore } from '../store/useAppStore'
+import { PlayitCard } from './PlayitCard'
 
 function MiniSparkline({ values, color, maxVal }: { values: number[]; color: string; maxVal: number }) {
   if (values.length < 2) {
@@ -461,6 +462,9 @@ export function DashboardTab({ instance }: { instance: ServerInstance }) {
           </div>
         )}
       </div>
+
+      {/* playit.gg Tunnel Card */}
+      <PlayitCard instance={instance} />
 
       {/* Details & Online players */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">

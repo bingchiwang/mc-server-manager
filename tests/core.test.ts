@@ -8,6 +8,7 @@ import { InstanceStore, resolveSafeChildPath } from '../src/main/services/instan
 import { extractBedrockVersionFromUrl, inferMcVersionFromNeoForge } from '../src/main/services/coreDownloader'
 import { buildOfflineUuid } from '../src/main/services/playerService'
 import { getLocalLanAddresses } from '../src/main/services/networkService'
+import { parsePlayitLine } from '../src/main/services/playitService'
 import {
   createInstanceFolder,
   deleteInstancePath,
@@ -88,6 +89,21 @@ describe('JVM、Java 與核心版本推算工具', () => {
     for (const item of lans) {
       expect(item.address).toMatch(/^\d{1,3}(\.\d{1,3}){3}$/)
     }
+  })
+
+  it('正確解析 playit.gg 輸出中的 Claim URL 與基岩/Java 外網通道位址', () => {
+    const claim = parsePlayitLine('\x1b[32mVisit https://playit.gg/claim/abc123XYZ to setup\x1b[0m')
+    expect(claim.claimUrl).toBe('https://playit.gg/claim/abc123XYZ')
+
+    const bedrock = parsePlayitLine('cool-tiger.gl.at.ply.gg:45678 => 127.0.0.1:19132 (minecraft-bedrock)')
+    expect(bedrock.tunnel?.address).toBe('cool-tiger.gl.at.ply.gg:45678')
+    expect(bedrock.tunnel?.host).toBe('cool-tiger.gl.at.ply.gg')
+    expect(bedrock.tunnel?.port).toBe(45678)
+    expect(bedrock.tunnel?.localPort).toBe(19132)
+
+    const java = parsePlayitLine('my-world.gl.joinmc.link => 127.0.0.1:25565 (minecraft-java)')
+    expect(java.tunnel?.address).toBe('my-world.gl.joinmc.link')
+    expect(java.tunnel?.localPort).toBe(25565)
   })
 })
 

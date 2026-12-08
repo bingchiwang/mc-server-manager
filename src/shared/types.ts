@@ -87,6 +87,28 @@ export interface BedrockUpdateStatus {
   channel: 'release' | 'preview'
 }
 
+export type PlayitStatus = 'stopped' | 'downloading' | 'starting' | 'waiting_claim' | 'running' | 'error'
+
+export interface PlayitTunnelInfo {
+  address: string
+  host: string
+  port?: number
+  localPort?: number
+  rawLine: string
+}
+
+export interface PlayitState {
+  installed: boolean
+  version?: string
+  status: PlayitStatus
+  downloadPercent?: number
+  claimUrl?: string
+  tunnels: PlayitTunnelInfo[]
+  logs: string[]
+  error?: string
+  pid?: number
+}
+
 export interface ConsoleLogEntry {
   id: number
   instanceId: string

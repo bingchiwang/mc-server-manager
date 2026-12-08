@@ -22,6 +22,7 @@ import { BackupService } from './services/backupService'
 import { deleteAddon, installAddonFiles, listAddons, toggleAddon, type AddonKind } from './services/addonManager'
 import { StatusMonitor } from './services/statusMonitor'
 import { getNetworkAddressInfo } from './services/networkService'
+import type { PlayitService } from './services/playitService'
 import { getModrinthVersions, installModrinthFile, searchModrinth } from './services/modrinthService'
 import { PlayerService } from './services/playerService'
 import {
@@ -38,6 +39,7 @@ export interface AppServices {
   processManager: ProcessManager
   backupService: BackupService
   statusMonitor: StatusMonitor
+  playitService: PlayitService
 }
 
 function broadcastToWindows(channel: string, payload: unknown): void {
@@ -49,8 +51,12 @@ function broadcastToWindows(channel: string, payload: unknown): void {
 }
 
 export function registerIpcHandlers(services: AppServices): void {
-  const { instanceStore, processManager, backupService, statusMonitor } = services
+  const { instanceStore, processManager, backupService, statusMonitor, playitService } = services
   const playerService = new PlayerService(processManager)
+
+  playitService.on('state', (state) => {
+    broadcastToWindows('playit:state', state)
+  })
 
   processManager.on('log', (entry) => {
     broadcastToWindows('server:log', entry)
@@ -102,9 +108,23 @@ export function registerIpcHandlers(services: AppServices): void {
     await shell.openPath(folderPath)
   })
 
+  ipcMain.handle('system:openExternal', async (_event, rawUrl: string) => {
+    const parsed = new URL(rawUrl)
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      throw new Error('僅允許開啟 HTTP / HTTPS 網址')
+    }
+    await shell.openExternal(parsed.toString())
+  })
+
   ipcMain.handle('system:networkInfo', async (_event, forceRefresh?: boolean) => {
     return getNetworkAddressInfo(Boolean(forceRefresh))
   })
+
+  // playit.gg tunnel
+  ipcMain.handle('playit:getState', () => playitService.getState())
+  ipcMain.handle('playit:start', () => playitService.start())
+  ipcMain.handle('playit:stop', () => playitService.stop())
+  ipcMain.handle('playit:resetSecret', () => playitService.resetSecret())
 
   // Java detection
   ipcMain.handle('java:detect', () => detectJavaRuntimes())

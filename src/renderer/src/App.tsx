@@ -52,6 +52,7 @@ export default function App() {
     pushLog,
     setStatus,
     pushMetrics,
+    setPlayitState,
     notify,
     dismissToast
   } = useAppStore()
@@ -61,12 +62,14 @@ export default function App() {
     const unsubLog = window.mcApi.server.onLog(pushLog)
     const unsubStatus = window.mcApi.server.onStatus(setStatus)
     const unsubMetrics = window.mcApi.server.onMetrics(pushMetrics)
+    const unsubPlayit = window.mcApi.playit.onState(setPlayitState)
     return () => {
       unsubLog()
       unsubStatus()
       unsubMetrics()
+      unsubPlayit()
     }
-  }, [init, pushLog, setStatus, pushMetrics])
+  }, [init, pushLog, setStatus, pushMetrics, setPlayitState])
 
   const selectedInstance = instances.find((i) => i.id === selectedInstanceId) ?? null
   const currentStatus = selectedInstance ? (statuses[selectedInstance.id]?.status ?? 'stopped') : 'stopped'

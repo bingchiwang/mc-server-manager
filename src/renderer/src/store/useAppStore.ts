@@ -3,6 +3,7 @@ import type {
   ConsoleLogEntry,
   InstanceMetrics,
   JavaRuntime,
+  PlayitState,
   RuntimeStatusEvent,
   ServerInstance
 } from '@shared/types'
@@ -32,6 +33,7 @@ interface AppState {
   statuses: Record<string, RuntimeStatusEvent>
   logsByInstance: Record<string, ConsoleLogEntry[]>
   metricsByInstance: Record<string, InstanceMetrics[]>
+  playitState: PlayitState
   toasts: ToastMessage[]
   createModalOpen: boolean
 
@@ -45,6 +47,7 @@ interface AppState {
   clearLogs: (instanceId: string) => Promise<void>
   setStatus: (event: RuntimeStatusEvent) => void
   pushMetrics: (metrics: InstanceMetrics) => void
+  setPlayitState: (state: PlayitState) => void
   notify: (type: ToastMessage['type'], text: string) => void
   dismissToast: (id: number) => void
 }
@@ -63,15 +66,22 @@ export const useAppStore = create<AppState>((set, get) => ({
   statuses: {},
   logsByInstance: {},
   metricsByInstance: {},
+  playitState: {
+    installed: false,
+    status: 'stopped',
+    tunnels: [],
+    logs: []
+  },
   toasts: [],
   createModalOpen: false,
 
   init: async () => {
-    const [systemInfo, javaRuntimes, instances, statuses] = await Promise.all([
+    const [systemInfo, javaRuntimes, instances, statuses, playitState] = await Promise.all([
       window.mcApi.system.getInfo(),
       window.mcApi.java.detect(),
       window.mcApi.instances.list(),
-      window.mcApi.server.getStatuses()
+      window.mcApi.server.getStatuses(),
+      window.mcApi.playit.getState()
     ])
 
     const firstId = instances[0]?.id ?? null
@@ -81,6 +91,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       javaRuntimes,
       instances,
       statuses,
+      playitState,
       selectedInstanceId: firstId
     })
 
@@ -163,6 +174,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         }
       }
     }),
+
+  setPlayitState: (playitState) => set({ playitState }),
 
   notify: (type, text) => {
     const id = toastSeq++

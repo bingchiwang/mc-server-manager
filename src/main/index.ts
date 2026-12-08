@@ -4,6 +4,7 @@ import { InstanceStore } from './services/instanceStore'
 import { ProcessManager } from './services/processManager'
 import { BackupService } from './services/backupService'
 import { StatusMonitor } from './services/statusMonitor'
+import { PlayitService } from './services/playitService'
 import { registerIpcHandlers } from './ipc'
 
 let mainWindow: BrowserWindow | null = null
@@ -15,6 +16,7 @@ const processManager = new ProcessManager()
 const statusMonitor = new StatusMonitor()
 let instanceStore: InstanceStore
 let backupService: BackupService
+let playitService: PlayitService
 
 function createTrayIcon(): Electron.NativeImage {
   // 16x16 簡潔 Minecraft 草方塊色調 SVG 圖示，不依賴外部圖片檔案
@@ -88,6 +90,7 @@ async function requestGracefulQuit(): Promise<void> {
     isQuitting = true
   }
 
+  await playitService?.stop()
   backupService?.clearAllSchedules()
   if (metricsTimer) clearInterval(metricsTimer)
   app.quit()
@@ -151,9 +154,12 @@ function startMetricsLoop(): void {
 }
 
 app.whenReady().then(async () => {
-  instanceStore = new InstanceStore(app.getPath('userData'))
+  const userDataDir = app.getPath('userData')
+  instanceStore = new InstanceStore(userDataDir)
   backupService = new BackupService(processManager)
+  playitService = new PlayitService(userDataDir)
 
+  await playitService.init()
   const instances = await instanceStore.load()
   for (const inst of instances) {
     backupService.syncSchedule(inst, () => instanceStore.getById(inst.id))
@@ -163,7 +169,8 @@ app.whenReady().then(async () => {
     instanceStore,
     processManager,
     backupService,
-    statusMonitor
+    statusMonitor,
+    playitService
   })
 
   createWindow()

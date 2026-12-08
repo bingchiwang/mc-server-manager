@@ -15,6 +15,7 @@ import type {
   ModrinthVersionFile,
   NetworkAddressInfo,
   PlayersState,
+  PlayitState,
   RuntimeStatusEvent,
   ServerCoreType,
   ServerInstance,
@@ -38,8 +39,21 @@ const mcApi = {
       ipcRenderer.invoke('system:selectFiles', filters),
     selectJavaExe: (): Promise<JavaRuntime | null> => ipcRenderer.invoke('system:selectJavaExe'),
     openFolder: (folderPath: string): Promise<void> => ipcRenderer.invoke('system:openFolder', folderPath),
+    openExternal: (url: string): Promise<void> => ipcRenderer.invoke('system:openExternal', url),
     getNetworkInfo: (forceRefresh?: boolean): Promise<NetworkAddressInfo> =>
       ipcRenderer.invoke('system:networkInfo', forceRefresh)
+  },
+
+  playit: {
+    getState: (): Promise<PlayitState> => ipcRenderer.invoke('playit:getState'),
+    start: (): Promise<PlayitState> => ipcRenderer.invoke('playit:start'),
+    stop: (): Promise<PlayitState> => ipcRenderer.invoke('playit:stop'),
+    resetSecret: (): Promise<PlayitState> => ipcRenderer.invoke('playit:resetSecret'),
+    onState: (listener: (state: PlayitState) => void): (() => void) => {
+      const handler = (_event: Electron.IpcRendererEvent, state: PlayitState): void => listener(state)
+      ipcRenderer.on('playit:state', handler)
+      return () => ipcRenderer.removeListener('playit:state', handler)
+    }
   },
 
   java: {
